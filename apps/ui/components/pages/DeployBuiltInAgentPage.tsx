@@ -175,7 +175,7 @@ const DeployBuiltInAgentPage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-4">
-      <Link to={agentsPath} className="inline-flex items-center gap-1 text-sm text-textMuted hover:text-text mb-6">
+      <Link to={agentsPath} className="inline-flex items-center gap-2 text-sm text-textMuted hover:text-text transition-colors mb-6">
         <ArrowLeft className="w-4 h-4" /> Back to Agents
       </Link>
 

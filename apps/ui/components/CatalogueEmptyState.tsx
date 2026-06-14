@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid, ArrowLeft } from 'lucide-react';
 
 interface CatalogueEmptyStateProps {
   onBack: () => void;
@@ -16,9 +16,10 @@ const CatalogueEmptyState: React.FC<CatalogueEmptyStateProps> = ({ onBack }) => 
     </p>
     <button
       onClick={onBack}
-      className="text-sm text-primary hover:underline"
+      className="flex items-center text-sm text-primary hover:underline mx-auto"
     >
-      Back to Deploy Options
+      <ArrowLeft className="w-4 h-4 mr-2" />
+      Back to Agents
     </button>
   </div>
 );
