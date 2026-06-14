@@ -1,6 +1,7 @@
 using Azure;
 using Azure.AI.OpenAI;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using OllamaSharp;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Domain.Enums;
@@ -18,13 +19,25 @@ public sealed class AIProviderResolver : IAIProviderResolver
 {
     private readonly IWorkspaceAIProviderRepository _repository;
     private readonly IProviderCredentialEncryptionService _encryptionService;
+    private readonly IAIUsageDataAccess _usageDataAccess;
+    private readonly AIUsageContext _usageContext;
+    private readonly AIUsageMetrics _metrics;
+    private readonly ILogger<CostTrackingChatClientMiddleware> _middlewareLogger;
 
     public AIProviderResolver(
         IWorkspaceAIProviderRepository repository,
-        IProviderCredentialEncryptionService encryptionService)
+        IProviderCredentialEncryptionService encryptionService,
+        IAIUsageDataAccess usageDataAccess,
+        AIUsageContext usageContext,
+        AIUsageMetrics metrics,
+        ILogger<CostTrackingChatClientMiddleware> middlewareLogger)
     {
         _repository = repository;
         _encryptionService = encryptionService;
+        _usageDataAccess = usageDataAccess;
+        _usageContext = usageContext;
+        _metrics = metrics;
+        _middlewareLogger = middlewareLogger;
     }
 
     /// <inheritdoc/>
@@ -43,11 +56,12 @@ public sealed class AIProviderResolver : IAIProviderResolver
 
         return config.ProviderType switch
         {
-            AIProviderType.AzureOpenAI => BuildAzureOpenAIClient(
-                                             config.Endpoint!,
-                                             config.ApiKey!,
-                                             modelId),
-            AIProviderType.Ollama => BuildOllamaClient(config.Endpoint!, modelId),
+            AIProviderType.AzureOpenAI => WrapWithTracking(
+                                             BuildAzureOpenAIClient(config.Endpoint!, config.ApiKey!, modelId),
+                                             modelId, AIUsageProvider.AzureOpenAI),
+            AIProviderType.Ollama => WrapWithTracking(
+                                             BuildOllamaClient(config.Endpoint!, modelId),
+                                             modelId, AIUsageProvider.Ollama),
             _ => throw new InvalidOperationException(
                                              $"Unsupported AI provider type: {config.ProviderType}")
         };
@@ -74,5 +88,10 @@ public sealed class AIProviderResolver : IAIProviderResolver
     private static IChatClient BuildOllamaClient(string ollamaBaseUrl, string modelId)
     {
         return new OllamaApiClient(new Uri(ollamaBaseUrl), modelId);
+    }
+
+    private IChatClient WrapWithTracking(IChatClient inner, string modelId, AIUsageProvider provider)
+    {
+        return new CostTrackingChatClientMiddleware(inner, _usageDataAccess, _usageContext, _metrics, modelId, provider, _middlewareLogger);
     }
 }

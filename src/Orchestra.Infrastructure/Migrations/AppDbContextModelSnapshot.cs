@@ -80,6 +80,76 @@ namespace Orchestra.Infrastructure.Migrations
                     b.ToTable("AIProviderConfigurations", (string)null);
                 });
 
+            modelBuilder.Entity("Orchestra.Domain.Entities.AIUsageRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("ApiCallDurationMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CacheReadTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CacheWriteTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("EstimatedCostUsd")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)");
+
+                    b.Property<string>("FilesModified")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Initiator")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long?>("InputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("LinesAdded")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LinesRemoved")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<double?>("NanoAiu")
+                        .HasColumnType("double precision");
+
+                    b.Property<long?>("OutputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Provider")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("ReasoningTokens")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("JobId");
+
+                    b.ToTable("AIUsageRecords", (string)null);
+                });
+
             modelBuilder.Entity("Orchestra.Domain.Entities.Agent", b =>
                 {
                     b.Property<Guid>("Id")

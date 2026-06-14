@@ -20,5 +20,7 @@ public interface IAiCliClient : IAsyncDisposable
         IReadOnlyList<AIFunction>? customTools = null,
         IReadOnlyList<string>? skillDirectories = null,
         IReadOnlyList<string>? skillNames = null,
+        IAIUsageDataAccess? usageDataAccess = null,
+        Guid? agentId = null,
         CancellationToken cancellationToken = default);
 }

@@ -7,6 +7,7 @@ using Orchestra.Application.Common.Interfaces;
 using Orchestra.Application.Jobs.DTOs;
 using Orchestra.Domain.Entities;
 using Orchestra.Infrastructure.Agents.Middleware;
+using Orchestra.Infrastructure.Services;
 using System.IO;
 
 namespace Orchestra.Infrastructure.Agents;
@@ -21,17 +22,20 @@ public class ChatAgentRunner : IChatAgentRunner
     private readonly IAgentSkillDataAccess _agentSkillDataAccess;
     private readonly IAgentSkillFolderDataAccess _agentSkillFolderDataAccess;
     private readonly IConversationSnapshotRepository _snapshotRepository;
+    private readonly AIUsageContext _usageContext;
     private readonly ILogger<ChatAgentRunner> _logger;
 
     public ChatAgentRunner(
         IAgentSkillDataAccess agentSkillDataAccess,
         IAgentSkillFolderDataAccess agentSkillFolderDataAccess,
         IConversationSnapshotRepository snapshotRepository,
+        AIUsageContext usageContext,
         ILogger<ChatAgentRunner> logger)
     {
         _agentSkillDataAccess = agentSkillDataAccess;
         _agentSkillFolderDataAccess = agentSkillFolderDataAccess;
         _snapshotRepository = snapshotRepository;
+        _usageContext = usageContext;
         _logger = logger;
     }
 
@@ -45,6 +49,9 @@ public class ChatAgentRunner : IChatAgentRunner
         object? session = null,
         CancellationToken cancellationToken = default)
     {
+        _usageContext.JobId = jobTracking?.JobId;
+        _usageContext.AgentId = agentEntity.Id;
+
         // Step 1: Load skills and build ChatClientAgentOptions
         var skills = await _agentSkillDataAccess.GetSkillsByAgentIdAsync(agentEntity.Id, cancellationToken);
         var skillFolders = await _agentSkillFolderDataAccess.GetFoldersByAgentIdAsync(agentEntity.Id, cancellationToken);

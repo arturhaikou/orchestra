@@ -55,6 +55,7 @@ public static class Extensions
     public static IHostApplicationBuilder AddInfrastructureServices(this IHostApplicationBuilder builder)
     {
         builder.AddNpgsqlDbContext<AppDbContext>("Orchestra");
+        builder.Services.AddDbContextFactory<AppDbContext>();
         builder.Services.AddScoped<IDatabaseMigrator, EfCoreDatabaseMigrator>();
         builder.Services.AddDataProtection()
             .SetApplicationName("Orchestra")
@@ -120,7 +121,10 @@ public static class Extensions
         builder.Services.AddScoped<ITicketMaterializationService, TicketMaterializationService>();
         builder.Services.AddScoped<ITicketService, TicketService>();
         builder.Services.AddScoped<IJobDataAccess, JobDataAccess>();
-        builder.Services.AddScoped<IJobStepWriter, JobStepWriter>();
+        builder.Services.AddTransient<IAIUsageDataAccess, AIUsageDataAccess>();
+        builder.Services.AddScoped<AIUsageContext>();
+        builder.Services.AddSingleton<AIUsageMetrics>();
+        builder.Services.AddTransient<IJobStepWriter, JobStepWriter>();
         builder.Services.AddSingleton<IJobCancellationRegistry, JobCancellationRegistry>();
         builder.Services.AddScoped<IJobService, JobService>();
         builder.Services.AddScoped<IAgentQuestionRepository, AgentQuestionRepository>();

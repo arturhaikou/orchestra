@@ -534,4 +534,16 @@ public class NotificationService : INotificationService
                 notification.WorkflowExecutionId);
         }
     }
+
+    public async Task NotifyAIUsageUpdatedAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _hubContext.Clients.All.SendAsync("AIUsageUpdated", cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to dispatch AIUsageUpdated notification");
+        }
+    }
 }

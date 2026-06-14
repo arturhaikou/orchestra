@@ -567,3 +567,37 @@ footer a:hover { color: rgb(var(--text)); }
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
+
+/* ── Mock UI — inline page demonstrations replacing static screenshots ── */
+.mock-ui { background: rgb(2, 6, 23); padding: 1.25rem; color: rgb(var(--text)); font-size: 0.8rem; line-height: 1.5; }
+.mu-h1 { font-size: 1.05rem; font-weight: 900; color: #fff; margin-bottom: 0; }
+.mu-h2 { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--text-muted)); margin: 0.875rem 0 0.5rem; }
+.mu-card { background: rgb(24,24,27); border: 1px solid rgba(30,41,59,1); border-radius: 8px; padding: 0.875rem 1rem; }
+.mu-grid { display: grid; gap: 0.625rem; }
+.mu-grid-4 { grid-template-columns: repeat(4, 1fr); }
+.mu-grid-3 { grid-template-columns: repeat(3, 1fr); }
+.mu-grid-2 { grid-template-columns: repeat(2, 1fr); }
+.mu-stat { padding: 0.65rem 0.75rem; background: rgb(24,24,27); border: 1px solid rgba(30,41,59,1); border-radius: 7px; }
+.mu-stat-label { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(148,163,184); margin-bottom: 0.2rem; }
+.mu-stat-value { font-size: 1.35rem; font-weight: 900; color: #fff; line-height: 1; }
+.mu-stat-sub { font-size: 0.65rem; color: rgb(148,163,184); margin-top: 0.15rem; }
+.mu-row { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid rgba(30,41,59,0.5); color: rgb(148,163,184); }
+.mu-row:last-child { border-bottom: none; }
+.mu-name { font-weight: 600; color: #fff; font-size: 0.8rem; }
+.mu-muted { color: rgb(148,163,184); font-size: 0.73rem; }
+.mu-tag { display: inline-flex; align-items: center; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.14rem 0.42rem; border-radius: 3px; white-space: nowrap; }
+.mu-tag-green  { background: rgba(16,185,129,0.12); color: rgb(16,185,129);  border: 1px solid rgba(16,185,129,0.25); }
+.mu-tag-yellow { background: rgba(234,179,8,0.12);  color: rgb(234,179,8);   border: 1px solid rgba(234,179,8,0.25); }
+.mu-tag-red    { background: rgba(239,68,68,0.12);  color: rgb(239,68,68);   border: 1px solid rgba(239,68,68,0.25); }
+.mu-tag-blue   { background: rgba(99,102,241,0.12); color: rgb(99,102,241);  border: 1px solid rgba(99,102,241,0.25); }
+.mu-tag-cyan   { background: rgba(34,211,238,0.12); color: rgb(34,211,238);  border: 1px solid rgba(34,211,238,0.25); }
+.mu-tag-purple { background: rgba(168,85,247,0.12); color: rgb(168,85,247);  border: 1px solid rgba(168,85,247,0.25); }
+.mu-tag-gray   { background: rgba(148,163,184,0.1); color: rgb(148,163,184); border: 1px solid rgba(148,163,184,0.2); }
+.mu-tag-orange { background: rgba(249,115,22,0.12); color: rgb(249,115,22);  border: 1px solid rgba(249,115,22,0.25); }
+.mu-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex-shrink: 0; margin-right: 2px; }
+.mu-dot-green  { background: rgb(16,185,129);  box-shadow: 0 0 5px rgba(16,185,129,0.5); }
+.mu-dot-gray   { background: rgb(100,116,139); }
+.mu-dot-yellow { background: rgb(234,179,8);   box-shadow: 0 0 5px rgba(234,179,8,0.4); }
+.mu-dot-red    { background: rgb(239,68,68); }
+.mu-divider    { border: none; border-top: 1px solid rgba(30,41,59,0.8); margin: 0.75rem 0; }
+@media (max-width: 600px) { .mu-grid-4 { grid-template-columns: repeat(2, 1fr); } .mu-grid-3 { grid-template-columns: repeat(2, 1fr); } }

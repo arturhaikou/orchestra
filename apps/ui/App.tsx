@@ -26,6 +26,8 @@ import SkillFolderCreatePage from './components/pages/SkillFolderCreatePage';
 import SkillFolderEditPage from './components/pages/SkillFolderEditPage';
 import JobsPage from './components/pages/JobsPage';
 import JobDetailPage from './components/pages/JobDetailPage';
+import AIUsagePage from './components/pages/AIUsagePage';
+import DashboardPage from './components/pages/DashboardPage';
 import WorkflowsPage from './components/pages/WorkflowsPage';
 import WorkflowExecutionPage from './components/pages/WorkflowExecutionPage';
 import Integrations from './components/Integrations';
@@ -160,6 +162,8 @@ const App: React.FC = () => {
           <Route path="skill-folders" element={<Navigate to="../skills" replace />} />
           <Route path="jobs" element={<JobsPage />} />
           <Route path="jobs/:jobId" element={<JobDetailPage />} />
+          <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="ai-usage" element={<AIUsagePage />} />
           <Route path="workflow-executions/:executionId" element={<WorkflowExecutionPage />} />
           <Route path="workflows" element={<WorkflowsPage />} />
           <Route path="mcp-servers/new" element={<CreateMcpServerPage />} />
@@ -177,8 +181,8 @@ const App: React.FC = () => {
           <Route path="integrations" element={<Integrations />} />
           <Route path="edit" element={<EditWorkspacePage />} />
           <Route path="profile" element={<ProfileEditPage />} />
-          <Route path="*" element={<Navigate to="tickets" replace />} />
-          <Route index element={<Navigate to="tickets" replace />} />
+          <Route path="*" element={<Navigate to="dashboard" replace />} />
+          <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 
         <Route path="/" element={

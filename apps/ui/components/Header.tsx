@@ -61,11 +61,25 @@ const Header: React.FC<HeaderProps> = ({ isDarkMode, toggleTheme, toggleSidebar,
 };
 
 function deriveActiveView(pathname: string): string {
-    const lastSegment = pathname.split('/').pop() || '';
-    if (['tickets', 'agents', 'integrations'].includes(lastSegment)) {
-        return lastSegment;
-    }
-    return 'tickets';
+    const segments = pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1] || '';
+
+    const labels: Record<string, string> = {
+        dashboard: 'Dashboard',
+        tickets: 'Tickets',
+        agents: 'Agents',
+        jobs: 'Jobs',
+        skills: 'Skills',
+        workflows: 'Workflows',
+        integrations: 'Integrations',
+        'mcp-servers': 'MCP Servers',
+        'cli-integrations': 'CLI Integrations',
+        'ai-usage': 'AI Usage',
+        profile: 'Profile',
+        edit: 'Settings',
+    };
+
+    return labels[last] ?? labels[segments[segments.length - 2]] ?? 'Dashboard';
 }
 
 export default Header;

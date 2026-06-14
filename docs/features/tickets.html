@@ -34,6 +34,7 @@
           <li><a href="workflows.html">Workflows</a></li>
           <li><a href="skills.html">Skills &amp; Tools</a></li>
           <li><a href="jobs.html">Background Jobs</a></li>
+          <li><a href="dashboard.html">Dashboard &amp; Metrics</a></li>
         </ul>
         <h5 style="margin-top:1.5rem">On this page</h5>
         <ul>
@@ -53,7 +54,55 @@
         </p>
 
         <div class="screenshot-frame">
-          <img src="../assets/screenshots/tickets.png" alt="Tickets page" loading="lazy" />
+          <div class="mock-ui">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+              <div class="mu-h1">🎫 Tickets <span style="color:rgb(148,163,184);font-size:0.75rem;font-weight:400;">19 tickets</span></div>
+              <div style="display:flex;gap:0.4rem;">
+                <div style="background:rgb(39,39,42);border:1px solid rgba(30,41,59,1);color:rgb(148,163,184);font-size:0.72rem;padding:0.3rem 0.65rem;border-radius:6px;">Filter ▾</div>
+                <div style="background:rgb(39,39,42);border:1px solid rgba(30,41,59,1);color:rgb(148,163,184);font-size:0.72rem;padding:0.3rem 0.65rem;border-radius:6px;">Sort ▾</div>
+              </div>
+            </div>
+            <div class="mu-card" style="padding:0;">
+              <div class="mu-row" style="color:rgb(148,163,184);font-size:0.62rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;border-bottom:1px solid rgba(30,41,59,1);">
+                <div style="flex:2;">Title</div><div style="flex:1;text-align:center;">Status</div><div style="flex:0.7;text-align:center;">Priority</div><div style="width:68px;text-align:center;">Source</div><div style="width:88px;">Agent</div>
+              </div>
+              <div class="mu-row">
+                <div style="flex:2;"><div class="mu-name">Fix null ref in auth middleware</div><div class="mu-muted">PROJ-142</div></div>
+                <div style="flex:1;text-align:center;"><span class="mu-tag mu-tag-cyan">In Progress</span></div>
+                <div style="flex:0.7;text-align:center;"><span class="mu-tag mu-tag-red">High</span></div>
+                <div style="width:68px;text-align:center;"><span class="mu-tag mu-tag-blue">Jira</span></div>
+                <div style="width:88px;color:rgb(168,85,247);font-size:0.73rem;">🎻 Maestro</div>
+              </div>
+              <div class="mu-row">
+                <div style="flex:2;"><div class="mu-name">Add dark mode to dashboard</div><div class="mu-muted">#304</div></div>
+                <div style="flex:1;text-align:center;"><span class="mu-tag mu-tag-gray">Open</span></div>
+                <div style="flex:0.7;text-align:center;"><span class="mu-tag mu-tag-yellow">Medium</span></div>
+                <div style="width:68px;text-align:center;"><span class="mu-tag" style="background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.15);">GitHub</span></div>
+                <div style="width:88px;color:rgb(148,163,184);font-size:0.73rem;">—</div>
+              </div>
+              <div class="mu-row">
+                <div style="flex:2;"><div class="mu-name">Payment gateway timeout error</div><div class="mu-muted">PROJ-139</div></div>
+                <div style="flex:1;text-align:center;"><span class="mu-tag mu-tag-purple">Review</span></div>
+                <div style="flex:0.7;text-align:center;"><span class="mu-tag mu-tag-red" style="background:rgba(239,68,68,0.2);border-color:rgba(239,68,68,0.4);">Critical</span></div>
+                <div style="width:68px;text-align:center;"><span class="mu-tag mu-tag-blue">Jira</span></div>
+                <div style="width:88px;color:rgb(34,211,238);font-size:0.73rem;">🎵 Aria</div>
+              </div>
+              <div class="mu-row">
+                <div style="flex:2;"><div class="mu-name">Bump Node.js to v22 in CI</div><div class="mu-muted">!91</div></div>
+                <div style="flex:1;text-align:center;"><span class="mu-tag mu-tag-gray">Open</span></div>
+                <div style="flex:0.7;text-align:center;"><span class="mu-tag mu-tag-green">Low</span></div>
+                <div style="width:68px;text-align:center;"><span class="mu-tag mu-tag-orange">GitLab</span></div>
+                <div style="width:88px;color:rgb(148,163,184);font-size:0.73rem;">—</div>
+              </div>
+              <div class="mu-row">
+                <div style="flex:2;"><div class="mu-name">Update API docs for v2 endpoints</div><div class="mu-muted">#298</div></div>
+                <div style="flex:1;text-align:center;"><span class="mu-tag mu-tag-green">Done</span></div>
+                <div style="flex:0.7;text-align:center;"><span class="mu-tag mu-tag-green">Low</span></div>
+                <div style="width:68px;text-align:center;"><span class="mu-tag" style="background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.15);">GitHub</span></div>
+                <div style="width:88px;color:rgb(148,163,184);font-size:0.73rem;opacity:0.6;">🔍 Orpheus</div>
+              </div>
+            </div>
+          </div>
           <div class="screenshot-caption">The Tickets view — unified issue list across all connected integrations</div>
         </div>
 

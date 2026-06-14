@@ -1,9 +1,11 @@
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Domain.Entities;
 using Orchestra.Domain.Enums;
 using Orchestra.Infrastructure.Services;
+using System.Diagnostics.Metrics;
 using Xunit;
 
 namespace Orchestra.Infrastructure.Tests.Services;
@@ -24,7 +26,15 @@ public class AIProviderResolverTests
 
     public AIProviderResolverTests()
     {
-        _sut = new AIProviderResolver(_repository, _encryptionService);
+        var meterFactory = Substitute.For<IMeterFactory>();
+        meterFactory.Create(Arg.Any<MeterOptions>()).Returns(new System.Diagnostics.Metrics.Meter("test"));
+        _sut = new AIProviderResolver(
+            _repository,
+            _encryptionService,
+            Substitute.For<IAIUsageDataAccess>(),
+            new AIUsageContext(),
+            new AIUsageMetrics(meterFactory),
+            Substitute.For<ILogger<CostTrackingChatClientMiddleware>>());
     }
 
     // ─────────────────────────────────────────────────────────────────────

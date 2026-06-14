@@ -41,6 +41,7 @@ public class ToolRetrieverService : IToolRetrieverService
     private readonly IAgentSkillDataAccess _agentSkillDataAccess;
     private readonly IAgentSkillFolderDataAccess _agentSkillFolderDataAccess;
     private readonly ILogger<ToolRetrieverService> _logger;
+    private readonly IAIUsageDataAccess _aiUsageDataAccess;
 
     private const string ReviewPullRequestActionName = "review_pull_request";
     private const string ReviewMergeRequestActionName = "review_merge_request";
@@ -76,6 +77,7 @@ public class ToolRetrieverService : IToolRetrieverService
         IAiCliClientFactory cliClientFactory,
         IAgentSkillDataAccess agentSkillDataAccess,
         IAgentSkillFolderDataAccess agentSkillFolderDataAccess,
+        IAIUsageDataAccess aiUsageDataAccess,
         ILogger<ToolRetrieverService> logger)
     {
         _serviceProvider = serviceProvider;
@@ -95,6 +97,7 @@ public class ToolRetrieverService : IToolRetrieverService
         _cliClientFactory = cliClientFactory;
         _agentSkillDataAccess = agentSkillDataAccess;
         _agentSkillFolderDataAccess = agentSkillFolderDataAccess;
+        _aiUsageDataAccess = aiUsageDataAccess;
         _logger = logger;
     }
 
@@ -721,6 +724,8 @@ public class ToolRetrieverService : IToolRetrieverService
                     customTools: subAgentCustomTools.Count > 0 ? subAgentCustomTools : null,
                     skillDirectories: skillFolderPaths.Count > 0 ? skillFolderPaths : null,
                     skillNames: skillNames.Count > 0 ? skillNames : null,
+                    usageDataAccess: _aiUsageDataAccess,
+                    agentId: capturedSubAgent.Id,
                     cancellationToken: jobCt);
 
                 jobCt.ThrowIfCancellationRequested();

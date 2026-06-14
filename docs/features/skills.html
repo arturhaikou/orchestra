@@ -34,6 +34,7 @@
           <li><a href="workflows.html">Workflows</a></li>
           <li><a href="skills.html" class="active">Skills &amp; Tools</a></li>
           <li><a href="jobs.html">Background Jobs</a></li>
+          <li><a href="dashboard.html">Dashboard &amp; Metrics</a></li>
         </ul>
         <h5 style="margin-top:1.5rem">On this page</h5>
         <ul>
@@ -53,7 +54,50 @@
         </p>
 
         <div class="screenshot-frame">
-          <img src="../assets/screenshots/skills.png" alt="Skills page" loading="lazy" />
+          <div class="mock-ui">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+              <div class="mu-h1">📚 Skills &amp; Folders</div>
+              <div style="background:rgb(99,102,241);color:#fff;font-size:0.72rem;font-weight:700;padding:0.35rem 0.75rem;border-radius:6px;">+ New Skill</div>
+            </div>
+            <div style="display:grid;grid-template-columns:190px 1fr;gap:0.75rem;">
+              <div>
+                <div class="mu-muted" style="font-size:0.62rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.4rem;">Folders</div>
+                <div style="background:rgba(99,102,241,0.12);border-radius:6px;padding:0.4rem 0.65rem;color:rgb(99,102,241);font-weight:600;font-size:0.8rem;margin-bottom:0.25rem;display:flex;align-items:center;justify-content:space-between;">
+                  <span>📁 Clean Code</span><span style="background:rgba(99,102,241,0.2);color:rgb(99,102,241);padding:0 0.35rem;border-radius:4px;font-size:0.62rem;">3</span>
+                </div>
+                <div style="padding:0.4rem 0.65rem;color:rgb(148,163,184);font-size:0.8rem;border-radius:6px;margin-bottom:0.25rem;display:flex;align-items:center;justify-content:space-between;">
+                  <span>📁 Architecture</span><span style="background:rgba(148,163,184,0.1);color:rgb(148,163,184);padding:0 0.35rem;border-radius:4px;font-size:0.62rem;">2</span>
+                </div>
+                <div style="padding:0.4rem 0.65rem;color:rgb(148,163,184);font-size:0.8rem;border-radius:6px;margin-bottom:0.25rem;display:flex;align-items:center;justify-content:space-between;">
+                  <span>📁 DevOps</span><span style="background:rgba(148,163,184,0.1);color:rgb(148,163,184);padding:0 0.35rem;border-radius:4px;font-size:0.62rem;">1</span>
+                </div>
+                <div style="padding:0.4rem 0.65rem;color:rgb(148,163,184);font-size:0.8rem;border-radius:6px;display:flex;align-items:center;justify-content:space-between;">
+                  <span>📄 Unorganized</span><span style="background:rgba(148,163,184,0.1);color:rgb(148,163,184);padding:0 0.35rem;border-radius:4px;font-size:0.62rem;">2</span>
+                </div>
+              </div>
+              <div class="mu-card" style="padding:0;">
+                <div style="padding:0.6rem 0.875rem;border-bottom:1px solid rgba(30,41,59,0.8);display:flex;align-items:center;gap:0.5rem;">
+                  <span style="color:rgb(99,102,241);font-size:0.8rem;font-weight:600;">📁 Clean Code</span>
+                  <span class="mu-muted" style="font-size:0.72rem;">3 skills</span>
+                </div>
+                <div class="mu-row">
+                  <span style="font-size:0.95rem;flex-shrink:0;">📖</span>
+                  <div style="flex:1;"><div class="mu-name">Naming Conventions</div><div class="mu-muted" style="font-size:0.7rem;">Enforce meaningful, self-documenting names throughout</div></div>
+                  <span class="mu-tag mu-tag-purple">3 agents</span>
+                </div>
+                <div class="mu-row">
+                  <span style="font-size:0.95rem;flex-shrink:0;">📖</span>
+                  <div style="flex:1;"><div class="mu-name">Function Design</div><div class="mu-muted" style="font-size:0.7rem;">Small, focused functions with a single level of abstraction</div></div>
+                  <span class="mu-tag mu-tag-purple">2 agents</span>
+                </div>
+                <div class="mu-row">
+                  <span style="font-size:0.95rem;flex-shrink:0;">📖</span>
+                  <div style="flex:1;"><div class="mu-name">Code Comments</div><div class="mu-muted" style="font-size:0.7rem;">Prefer self-documenting code — comments only for non-obvious intent</div></div>
+                  <span class="mu-tag mu-tag-gray">0 agents</span>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="screenshot-caption">Skills &amp; Folders — manage reusable instruction sets for agents</div>
         </div>
 

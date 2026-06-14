@@ -83,6 +83,11 @@ Orchestra solves this by providing a **unified AI automation layer** across your
 - Real-time job status updates and sub-agent visualization via **SignalR**
 - Session recovery and job resumption after service restarts
 
+### Dashboard & Metrics
+- Live **operational dashboard** showing active agents, job success rate, ticket resolution counts, and code impact (lines added/removed/files changed) for CLI agents
+- **AI Usage page** with token consumption breakdowns (input, output, total), API call volume, per-model charts, and an hourly usage timeline — filterable by provider and model, with 24h / 7d / 30d / 90d / All time windows
+- Full **OpenTelemetry** instrumentation across all .NET services — AI metrics, distributed traces, and structured logs are automatically surfaced in the **.NET Aspire dashboard** when running locally
+
 ### Multi-Tenant Workspaces
 - Full workspace isolation with scoped agents, tools, integrations, and skills
 - Each workspace carries its own AI provider configuration
@@ -217,7 +222,7 @@ Orchestra is under active development. The following capabilities are planned fo
 | **Workspace Templates** | Clone agents, tools, skills, and integrations across workspaces for rapid environment provisioning |
 | **Vectorization & RAG** | Vector embeddings and semantic search over knowledge bases to enhance agent retrieval accuracy |
 | **Workflow Enhancements** | Webhook-triggered automations and cross-agent handoff improvements |
-| **Analytics & Observability** | Agent performance metrics, ticket resolution time tracking, and an execution insights dashboard |
+| **Analytics & Observability** | Ticket resolution time tracking and deeper execution insight reporting |
 | **Enterprise Controls** | Audit logging, role-based access control (RBAC), and compliance reporting |
 
 Have a suggestion? [Open an issue](https://github.com/arturhaikou/orchestra/issues) or submit a pull request.

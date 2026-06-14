@@ -37,6 +37,7 @@ public class AgentRuntimeService : IAgentRuntimeService
     private readonly IAgentSkillFolderDataAccess _agentSkillFolderDataAccess;
     private readonly IWorkflowSystemToolRegistry _systemToolRegistry;
     private readonly IJobCancellationRegistry _cancellationRegistry;
+    private readonly IAIUsageDataAccess _aiUsageDataAccess;
 
     // Status GUID from seeding
     private static readonly Guid CompletedStatusId = Guid.Parse("88888888-8888-8888-8888-888888888888");
@@ -58,7 +59,8 @@ public class AgentRuntimeService : IAgentRuntimeService
         IAgentSkillDataAccess agentSkillDataAccess,
         IAgentSkillFolderDataAccess agentSkillFolderDataAccess,
         IWorkflowSystemToolRegistry systemToolRegistry,
-        IJobCancellationRegistry cancellationRegistry)
+        IJobCancellationRegistry cancellationRegistry,
+        IAIUsageDataAccess aiUsageDataAccess)
     {
         _chatClientResolver = chatClientResolver;
         _agentDataAccess = agentDataAccess;
@@ -77,6 +79,7 @@ public class AgentRuntimeService : IAgentRuntimeService
         _agentSkillFolderDataAccess = agentSkillFolderDataAccess;
         _systemToolRegistry = systemToolRegistry;
         _cancellationRegistry = cancellationRegistry;
+        _aiUsageDataAccess = aiUsageDataAccess;
     }
 
     /// <inheritdoc/>
@@ -266,6 +269,8 @@ public class AgentRuntimeService : IAgentRuntimeService
                 _jobStepWriter, jobId, workspaceId, customTools,
                 skillDirectories.Count > 0 ? skillDirectories : null,
                 skillNames.Count > 0 ? skillNames : null,
+                usageDataAccess: _aiUsageDataAccess,
+                agentId: agent.Id,
                 cancellationToken);
 
             await _jobStepWriter.WriteAsync(jobId, workspaceId, JobStepType.AgentCompleted, content: result, cancellationToken: cancellationToken);

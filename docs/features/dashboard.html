@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard &amp; Metrics — Orchestra Docs</title>
+  <meta name="description" content="Operational dashboard, AI usage analytics, and OpenTelemetry observability in Orchestra." />
+  <link rel="icon" href="../assets/orchestra_logo.png" />
+  <link rel="stylesheet" href="../assets/docs.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <a href="../index.html" class="navbar-brand">
+      <img src="../assets/orchestra_logo.png" alt="Orchestra" />
+      Orchestra <span style="color:rgba(148,163,184,0.6);font-weight:400;font-size:0.8rem;margin-left:0.25rem">Docs</span>
+    </a>
+    <ul class="navbar-links" id="nav-links">
+      <li><a href="../getting-started.html">Getting Started</a></li>
+      <li><a href="../architecture.html">Architecture</a></li>
+      <li><a href="agents.html" class="active">Features</a></li>
+      <li><a href="https://github.com/arturhaikou/orchestra" target="_blank" rel="noopener">GitHub ↗</a></li>
+    </ul>
+    <div class="hamburger" id="hamburger"><span></span><span></span><span></span></div>
+  </nav>
+
+  <div class="page-wrapper">
+    <div class="docs-layout">
+      <aside class="docs-sidebar">
+        <h5>Features</h5>
+        <ul>
+          <li><a href="agents.html">AI Agents</a></li>
+          <li><a href="integrations.html">Integrations &amp; MCP</a></li>
+          <li><a href="tickets.html">Ticket Management</a></li>
+          <li><a href="workflows.html">Workflows</a></li>
+          <li><a href="skills.html">Skills &amp; Tools</a></li>
+          <li><a href="jobs.html">Background Jobs</a></li>
+          <li><a href="dashboard.html" class="active">Dashboard &amp; Metrics</a></li>
+        </ul>
+        <h5 style="margin-top:1.5rem">On this page</h5>
+        <ul>
+          <li><a href="#overview">Overview</a></li>
+          <li><a href="#dashboard">Dashboard</a></li>
+          <li><a href="#ai-usage">AI Usage</a></li>
+          <li><a href="#aspire-telemetry">Aspire Telemetry</a></li>
+        </ul>
+      </aside>
+
+      <main class="docs-content">
+        <div class="section-label">Features</div>
+        <h1 id="overview">Dashboard &amp; Metrics</h1>
+        <p class="page-desc">
+          Orchestra exposes operational and AI consumption metrics at two levels: an in-app dashboard for a live operational overview, and the <strong>.NET Aspire dashboard</strong> for deep infrastructure and OpenTelemetry telemetry.
+        </p>
+
+        <!-- ── Dashboard ──────────────────────────────── -->
+        <h2 id="dashboard" style="margin-top:2.5rem">Dashboard</h2>
+        <p>
+          The Dashboard is the first screen after entering a workspace. It provides a high-level snapshot of everything happening across agents, tickets, and jobs — without navigating away.
+        </p>
+
+        <div class="screenshot-frame">
+          <div class="mock-ui">
+            <div class="mu-h1" style="margin-bottom:0.875rem;">Dashboard</div>
+            <div class="mu-h2">Operations</div>
+            <div class="mu-grid mu-grid-4" style="margin-bottom:0.875rem;">
+              <div class="mu-stat">
+                <div style="display:flex;align-items:center;gap:0.35rem;margin-bottom:0.2rem;"><span style="font-size:0.8rem;">🤖</span><div class="mu-stat-label">Active Agents</div></div>
+                <div class="mu-stat-value">0 <span style="font-size:0.8rem;color:rgb(148,163,184);">/ 10</span></div>
+                <div class="mu-stat-sub">Busy / total</div>
+              </div>
+              <div class="mu-stat">
+                <div style="display:flex;align-items:center;gap:0.35rem;margin-bottom:0.2rem;"><span style="font-size:0.8rem;">⚡</span><div class="mu-stat-label">Jobs Today</div></div>
+                <div class="mu-stat-value">15</div>
+              </div>
+              <div class="mu-stat">
+                <div style="display:flex;align-items:center;gap:0.35rem;margin-bottom:0.2rem;"><span style="font-size:0.8rem;">✅</span><div class="mu-stat-label">Success Rate (7d)</div></div>
+                <div class="mu-stat-value" style="color:rgb(16,185,129);">89%</div>
+                <div class="mu-stat-sub">17 completed · 2 failed</div>
+              </div>
+              <div class="mu-stat">
+                <div style="display:flex;align-items:center;gap:0.35rem;margin-bottom:0.2rem;"><span style="font-size:0.8rem;">🕓</span><div class="mu-stat-label">In Progress</div></div>
+                <div class="mu-stat-value">0</div>
+              </div>
+            </div>
+            <div class="mu-grid mu-grid-2" style="margin-bottom:0.875rem;">
+              <div>
+                <div class="mu-h2">Tickets</div>
+                <div class="mu-grid mu-grid-2">
+                  <div class="mu-stat"><div class="mu-stat-label">Total Tickets</div><div class="mu-stat-value">19</div></div>
+                  <div class="mu-stat"><div class="mu-stat-label">Resolved (7d)</div><div class="mu-stat-value">6</div><div class="mu-stat-sub">unique tickets</div></div>
+                </div>
+              </div>
+              <div>
+                <div class="mu-h2">Code Impact (7d) <span style="background:rgba(148,163,184,0.1);color:rgb(148,163,184);border:1px solid rgba(148,163,184,0.2);padding:0.08rem 0.4rem;border-radius:3px;font-size:0.55rem;">CLI only</span></div>
+                <div class="mu-grid mu-grid-3">
+                  <div class="mu-stat"><div class="mu-stat-label">Added</div><div class="mu-stat-value" style="font-size:1rem;color:rgb(16,185,129);">+247</div></div>
+                  <div class="mu-stat"><div class="mu-stat-label">Removed</div><div class="mu-stat-value" style="font-size:1rem;color:rgb(239,68,68);">-89</div></div>
+                  <div class="mu-stat"><div class="mu-stat-label">Files</div><div class="mu-stat-value" style="font-size:1rem;">12</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="mu-grid mu-grid-2" style="margin-bottom:0.875rem;">
+              <div>
+                <div style="display:flex;align-items:baseline;justify-content:space-between;">
+                  <div class="mu-h2">AI Consumption (7d)</div>
+                  <div style="color:rgb(99,102,241);font-size:0.7rem;font-weight:600;">View AI Usage →</div>
+                </div>
+                <div class="mu-grid mu-grid-2">
+                  <div class="mu-stat"><div class="mu-stat-label">Total Tokens</div><div class="mu-stat-value" style="font-size:1.1rem;">4.9M</div></div>
+                  <div class="mu-stat"><div class="mu-stat-label">API Calls</div><div class="mu-stat-value" style="font-size:1.1rem;">335</div></div>
+                </div>
+              </div>
+              <div>
+                <div class="mu-h2">System</div>
+                <div class="mu-grid mu-grid-3">
+                  <div class="mu-stat"><div class="mu-stat-label">Agents</div><div class="mu-stat-value" style="font-size:1.1rem;">10</div></div>
+                  <div class="mu-stat"><div class="mu-stat-label">Skills</div><div class="mu-stat-value" style="font-size:1.1rem;">8</div></div>
+                  <div class="mu-stat"><div class="mu-stat-label">Workflows</div><div class="mu-stat-value" style="font-size:1.1rem;">2</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="mu-grid mu-grid-2">
+              <div>
+                <div class="mu-h2">Jobs Per Day (7d)</div>
+                <div class="mu-card" style="padding:0.875rem;">
+                  <div style="display:flex;align-items:flex-end;gap:4px;height:56px;">
+                    <div style="flex:1;background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;height:40%;"></div>
+                    <div style="flex:1;background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;height:60%;"></div>
+                    <div style="flex:1;background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;height:25%;"></div>
+                    <div style="flex:1;background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;height:80%;"></div>
+                    <div style="flex:1;background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;height:50%;"></div>
+                    <div style="flex:1;background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;height:35%;"></div>
+                    <div style="flex:1;background:rgb(99,102,241);border-radius:2px 2px 0 0;height:100%;"></div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;margin-top:0.3rem;">
+                    <span class="mu-muted" style="font-size:0.6rem;">Mon</span><span class="mu-muted" style="font-size:0.6rem;">Tue</span><span class="mu-muted" style="font-size:0.6rem;">Wed</span><span class="mu-muted" style="font-size:0.6rem;">Thu</span><span class="mu-muted" style="font-size:0.6rem;">Fri</span><span class="mu-muted" style="font-size:0.6rem;">Sat</span><span style="font-size:0.6rem;color:rgb(99,102,241);">Sun</span>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;align-items:baseline;justify-content:space-between;">
+                  <div class="mu-h2">Recent Jobs</div>
+                  <div style="color:rgb(99,102,241);font-size:0.7rem;font-weight:600;">All jobs →</div>
+                </div>
+                <div class="mu-card" style="padding:0;">
+                  <div class="mu-row"><div style="flex:1;"><div class="mu-name" style="font-size:0.77rem;">Fix null ref in auth middleware</div><div class="mu-muted" style="font-size:0.65rem;">🎻 Maestro · PROJ-142</div></div><span class="mu-tag mu-tag-cyan">● Running</span></div>
+                  <div class="mu-row"><div style="flex:1;"><div class="mu-name" style="font-size:0.77rem;">Add dark mode to dashboard</div><div class="mu-muted" style="font-size:0.65rem;">🎵 Aria · #304</div></div><span class="mu-tag mu-tag-green">Done</span></div>
+                  <div class="mu-row"><div style="flex:1;"><div class="mu-name" style="font-size:0.77rem;">Payment gateway timeout error</div><div class="mu-muted" style="font-size:0.65rem;">🔍 Orpheus · PROJ-139</div></div><span class="mu-tag mu-tag-green">Done</span></div>
+                  <div class="mu-row"><div style="flex:1;"><div class="mu-name" style="font-size:0.77rem;">Implement 2FA support</div><div class="mu-muted" style="font-size:0.65rem;">🎻 Maestro · PROJ-138</div></div><span class="mu-tag mu-tag-red">Failed</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="screenshot-caption">The Dashboard — live operational overview for the current workspace</div>
+        </div>
+
+        <h3 style="margin-top:2rem">Operations</h3>
+        <p>The Operations row surfaces the most time-critical numbers at a glance:</p>
+
+        <div class="table-wrap" style="margin-top:1rem;margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Metric</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Active Agents</strong></td><td>Currently busy agents out of total configured agents (e.g. <em>0 / 10</em>)</td></tr>
+              <tr><td><strong>Jobs Today</strong></td><td>Number of jobs started within the current calendar day</td></tr>
+              <tr><td><strong>Success Rate (7d)</strong></td><td>Percentage of completed jobs over the last 7 days, with a completed / failed breakdown</td></tr>
+              <tr><td><strong>Jobs In Progress</strong></td><td>Jobs currently in a Running or Waiting state right now</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:2rem">Tickets</h3>
+        <div class="table-wrap" style="margin-top:1rem;margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Metric</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Total Tickets</strong></td><td>All tickets currently synced across every connected integration (Jira, GitHub, GitLab)</td></tr>
+              <tr><td><strong>Resolved by Agents (7d)</strong></td><td>Unique tickets that an agent successfully acted on in the last 7 days</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:2rem">Code Impact <span style="font-size:0.75rem;font-weight:500;color:rgb(var(--text-muted));margin-left:0.5rem">CLI agents only</span></h3>
+        <p>Tracks the concrete code changes produced by CLI-type agents (Coding Agent, Agentic Search Agent):</p>
+        <div class="table-wrap" style="margin-top:1rem;margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Metric</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Lines Added</strong></td><td>Cumulative lines of code added by CLI agents over the selected period</td></tr>
+              <tr><td><strong>Lines Removed</strong></td><td>Cumulative lines of code removed by CLI agents</td></tr>
+              <tr><td><strong>Files Changed</strong></td><td>Total distinct files modified across all CLI agent job runs</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:2rem">AI Consumption (7d)</h3>
+        <p>A compact summary of AI API usage for the workspace, with a link to the full <a href="#ai-usage">AI Usage</a> page:</p>
+        <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card">
+            <span class="card-icon">#</span>
+            <div class="card-title">Total Tokens</div>
+            <p class="card-desc">Combined input + output tokens consumed by all agents in the last 7 days.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">📶</span>
+            <div class="card-title">API Calls</div>
+            <p class="card-desc">Total number of model inference requests made across all agents and jobs.</p>
+          </div>
+        </div>
+
+        <h3 style="margin-top:2rem">System</h3>
+        <p>A quick inventory of the workspace configuration — how many agents, skills, and workflows are set up:</p>
+        <div class="table-wrap" style="margin-top:1rem;margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Metric</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Agents</strong></td><td>Number of agents configured in this workspace</td></tr>
+              <tr><td><strong>Skills</strong></td><td>Number of skill folders created</td></tr>
+              <tr><td><strong>Workflows</strong></td><td>Number of automation workflows defined</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:2rem">Charts</h3>
+        <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card">
+            <span class="card-icon">📊</span>
+            <div class="card-title">Jobs Per Day (7d)</div>
+            <p class="card-desc">A bar chart showing daily job volume over the last 7 days, helping you spot activity spikes or quiet periods.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">🕓</span>
+            <div class="card-title">Recent Jobs</div>
+            <p class="card-desc">A live list of the most recently run jobs with status badges and direct links to their detail views.</p>
+          </div>
+        </div>
+
+        <!-- ── AI Usage ───────────────────────────────── -->
+        <h2 id="ai-usage" style="margin-top:2.5rem">AI Usage</h2>
+        <p>
+          The <strong>AI Usage</strong> page gives a detailed breakdown of model consumption across the workspace. Navigate here from the Dashboard via <em>View AI Usage →</em> or through the workspace navigation.
+        </p>
+
+        <div class="screenshot-frame">
+          <div class="mock-ui">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+              <div>
+                <div class="mu-muted" style="font-size:0.7rem;margin-bottom:0.15rem;">← Dashboard</div>
+                <div class="mu-h1">AI Usage</div>
+              </div>
+              <div style="display:flex;gap:0.25rem;">
+                <span style="background:rgb(39,39,42);border:1px solid rgba(30,41,59,1);color:rgb(148,163,184);font-size:0.68rem;padding:0.25rem 0.5rem;border-radius:4px;">24h</span>
+                <span style="background:rgb(99,102,241);color:#fff;font-size:0.68rem;font-weight:700;padding:0.25rem 0.5rem;border-radius:4px;">7d</span>
+                <span style="background:rgb(39,39,42);border:1px solid rgba(30,41,59,1);color:rgb(148,163,184);font-size:0.68rem;padding:0.25rem 0.5rem;border-radius:4px;">30d</span>
+                <span style="background:rgb(39,39,42);border:1px solid rgba(30,41,59,1);color:rgb(148,163,184);font-size:0.68rem;padding:0.25rem 0.5rem;border-radius:4px;">90d</span>
+                <span style="background:rgb(39,39,42);border:1px solid rgba(30,41,59,1);color:rgb(148,163,184);font-size:0.68rem;padding:0.25rem 0.5rem;border-radius:4px;">All</span>
+              </div>
+            </div>
+            <div class="mu-grid mu-grid-3" style="margin-bottom:0.875rem;">
+              <div class="mu-stat"><div style="display:flex;align-items:center;gap:0.3rem;margin-bottom:0.2rem;"><span>#</span><div class="mu-stat-label">Total Tokens (7d)</div></div><div class="mu-stat-value">4.6M</div></div>
+              <div class="mu-stat"><div style="display:flex;align-items:center;gap:0.3rem;margin-bottom:0.2rem;"><span>#</span><div class="mu-stat-label">Input Tokens (7d)</div></div><div class="mu-stat-value">4.5M</div></div>
+              <div class="mu-stat"><div style="display:flex;align-items:center;gap:0.3rem;margin-bottom:0.2rem;"><span>#</span><div class="mu-stat-label">Output Tokens (7d)</div></div><div class="mu-stat-value">64.2K</div></div>
+              <div class="mu-stat"><div style="display:flex;align-items:center;gap:0.3rem;margin-bottom:0.2rem;"><span>📶</span><div class="mu-stat-label">API Calls (7d)</div></div><div class="mu-stat-value">335</div></div>
+              <div class="mu-stat"><div class="mu-stat-label">Lines Added (7d)</div><div class="mu-stat-value" style="color:rgb(16,185,129);">+247</div></div>
+              <div class="mu-stat"><div class="mu-stat-label">Lines Removed (7d)</div><div class="mu-stat-value" style="color:rgb(239,68,68);">-89</div></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.875rem;">
+              <span class="mu-muted" style="font-size:0.65rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">FILTER:</span>
+              <span style="background:rgb(24,24,27);border:1px solid rgba(30,41,59,1);color:#fff;font-size:0.7rem;padding:0.28rem 0.6rem;border-radius:6px;display:inline-flex;align-items:center;gap:0.35rem;">Provider <span style="background:rgb(99,102,241);color:#fff;border-radius:50%;width:14px;height:14px;font-size:0.58rem;display:inline-flex;align-items:center;justify-content:center;font-weight:700;">1</span> ▾</span>
+              <span style="background:rgb(24,24,27);border:1px solid rgba(30,41,59,1);color:#fff;font-size:0.7rem;padding:0.28rem 0.6rem;border-radius:6px;">Model ▾</span>
+              <span style="color:rgb(99,102,241);font-size:0.7rem;cursor:pointer;">Clear filters</span>
+            </div>
+            <div class="mu-grid mu-grid-2">
+              <div class="mu-card">
+                <div class="mu-h2" style="margin-top:0;margin-bottom:0.75rem;">Tokens by Model</div>
+                <div style="display:flex;align-items:flex-end;gap:10px;height:72px;margin-bottom:0.35rem;">
+                  <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;">
+                    <div style="background:rgba(168,85,247,0.75);border-radius:2px 2px 0 0;width:100%;height:65px;"></div>
+                  </div>
+                  <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;">
+                    <div style="background:rgba(99,102,241,0.4);border-radius:2px 2px 0 0;width:100%;height:4px;"></div>
+                  </div>
+                  <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;">
+                    <div style="background:rgba(99,102,241,0.75);border-radius:2px 2px 0 0;width:100%;height:22px;"></div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:10px;">
+                  <div style="flex:1;text-align:center;color:rgb(148,163,184);font-size:0.58rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">claude-haiku-4.5</div>
+                  <div style="flex:1;text-align:center;color:rgb(148,163,184);font-size:0.58rem;">sonnet</div>
+                  <div style="flex:1;text-align:center;color:rgb(148,163,184);font-size:0.58rem;">gpt-5-mini</div>
+                </div>
+              </div>
+              <div class="mu-card">
+                <div class="mu-h2" style="margin-top:0;margin-bottom:0.75rem;">Usage Timeline (tokens/hour)</div>
+                <svg viewBox="0 0 300 64" preserveAspectRatio="none" style="width:100%;height:64px;display:block;">
+                  <defs>
+                    <linearGradient id="tl-fill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="rgba(99,102,241,0.35)"/>
+                      <stop offset="100%" stop-color="rgba(99,102,241,0.02)"/>
+                    </linearGradient>
+                  </defs>
+                  <polygon points="0,52 40,38 80,28 120,18 160,11 200,17 240,30 280,24 300,20 300,64 0,64" fill="url(#tl-fill)"/>
+                  <polyline points="0,52 40,38 80,28 120,18 160,11 200,17 240,30 280,24 300,20" fill="none" stroke="rgb(99,102,241)" stroke-width="2" stroke-linejoin="round"/>
+                </svg>
+                <div style="display:flex;justify-content:space-between;margin-top:0.25rem;">
+                  <span class="mu-muted" style="font-size:0.6rem;">14h</span><span class="mu-muted" style="font-size:0.6rem;">15h</span><span class="mu-muted" style="font-size:0.6rem;">16h</span><span class="mu-muted" style="font-size:0.6rem;">17h</span><span class="mu-muted" style="font-size:0.6rem;">18h</span><span class="mu-muted" style="font-size:0.6rem;">19h</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="screenshot-caption">The AI Usage page — token consumption, API call volume, and per-model breakdown</div>
+        </div>
+
+        <h3 style="margin-top:2rem">Summary Cards</h3>
+        <p>The top row provides workspace-wide totals for the selected time window (24h / 7d / 30d / 90d / All):</p>
+
+        <div class="table-wrap" style="margin-top:1rem;margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Card</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Total Tokens</strong></td><td>Combined input + output token count for the period</td></tr>
+              <tr><td><strong>Input Tokens</strong></td><td>Tokens sent to the model (prompts, context, tool schemas)</td></tr>
+              <tr><td><strong>Output Tokens</strong></td><td>Tokens generated by the model (responses, tool call arguments)</td></tr>
+              <tr><td><strong>API Calls</strong></td><td>Total number of model inference requests made in the period</td></tr>
+              <tr><td><strong>Lines Added</strong></td><td>Lines of code added by CLI agents during the period</td></tr>
+              <tr><td><strong>Lines Removed</strong></td><td>Lines of code removed by CLI agents during the period</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:2rem">Filters</h3>
+        <p>Narrow the data to a specific subset using the filter bar:</p>
+        <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card">
+            <span class="card-icon">🏢</span>
+            <div class="card-title">Provider filter</div>
+            <p class="card-desc">Filter metrics by AI provider — Azure OpenAI, Ollama, or GitHub Copilot CLI — to compare cost profiles side by side.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">🧠</span>
+            <div class="card-title">Model filter</div>
+            <p class="card-desc">Drill into a specific model deployment (e.g. <em>claude-haiku-4.5</em>, <em>gpt-4o-mini</em>) to see its individual consumption share.</p>
+          </div>
+        </div>
+
+        <h3 style="margin-top:2rem">Charts</h3>
+        <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card">
+            <span class="card-icon">📊</span>
+            <div class="card-title">Tokens by Model</div>
+            <p class="card-desc">A bar chart grouping total token usage by model. Quickly identify which model is responsible for the bulk of consumption.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">📈</span>
+            <div class="card-title">Usage Timeline (tokens/hour)</div>
+            <p class="card-desc">A line chart showing token throughput over the selected period. Useful for identifying peak usage windows and correlating spikes with specific jobs.</p>
+          </div>
+        </div>
+
+        <div class="alert alert-tip">
+          <span class="alert-icon">💡</span>
+          <div>
+            <p><strong>Time window selector:</strong> Use the <strong>24h / 7d / 30d / 90d / All</strong> buttons in the top-right corner of the AI Usage page to change the reporting window. All summary cards and charts update in sync.</p>
+          </div>
+        </div>
+
+        <!-- ── Aspire Telemetry ───────────────────────── -->
+        <h2 id="aspire-telemetry" style="margin-top:2.5rem">Aspire Dashboard &amp; OpenTelemetry</h2>
+        <p>
+          In addition to the built-in metrics pages, Orchestra ships full <strong>OpenTelemetry</strong> instrumentation for every .NET service. When running under <strong>.NET Aspire</strong>, all telemetry is automatically routed to the Aspire dashboard.
+        </p>
+
+        <div class="feature-grid" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card">
+            <span class="card-icon">🔭</span>
+            <div class="card-title">AI metrics via OpenTelemetry</div>
+            <p class="card-desc">The .NET Aspire dashboard surfaces AI usage metrics — token counts, model latency, and request volume — collected via OpenTelemetry from the API and Worker services.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">🔍</span>
+            <div class="card-title">Distributed tracing</div>
+            <p class="card-desc">End-to-end traces span from the API through the Worker service and into external AI provider calls, making it straightforward to diagnose slow or failing agent executions.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">📋</span>
+            <div class="card-title">Structured logs</div>
+            <p class="card-desc">All services emit structured logs captured by the Aspire dashboard, searchable and filterable by service, severity, and trace ID.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">📡</span>
+            <div class="card-title">Service health &amp; resources</div>
+            <p class="card-desc">Container health, port bindings, environment variables, and resource graphs for every service — API, Worker, PostgreSQL, Redis, and Node.js services — are visible in the Aspire console.</p>
+          </div>
+        </div>
+
+        <div class="alert alert-tip">
+          <span class="alert-icon">💡</span>
+          <div>
+            <p><strong>Accessing the Aspire dashboard:</strong> When you run <code>aspire run</code>, the Aspire dashboard starts automatically. The URL is printed in the console output (typically <code>http://localhost:15888</code>). No additional configuration is needed — all services register with the Aspire telemetry collector automatically.</p>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <footer>
+      <p>
+        <strong style="color:rgb(var(--text))">Orchestra</strong> · AI SDLC Automation Platform ·
+        <a href="https://github.com/arturhaikou/orchestra" target="_blank" rel="noopener">GitHub</a>
+      </p>
+    </footer>
+  </div>
+  <script src="../assets/docs.js"></script>
+</body>
+</html>

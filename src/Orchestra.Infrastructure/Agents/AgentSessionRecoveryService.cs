@@ -14,7 +14,7 @@ public class AgentSessionRecoveryService(
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _ = Task.Run(() => RecoverAsync(cancellationToken), CancellationToken.None);
+        _ = Task.Run(() => RecoverAsync(cancellationToken), cancellationToken);
         return Task.CompletedTask;
     }
 

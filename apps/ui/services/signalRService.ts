@@ -316,3 +316,9 @@ export const onGlobalAgentQuestionResolved = (handler: (event: { questionId: str
   globalQuestionResolvedHandlers.add(handler);
   return () => globalQuestionResolvedHandlers.delete(handler);
 };
+
+export const onAIUsageUpdated = (handler: () => void): (() => void) => {
+  if (!activeConnection) return () => {};
+  activeConnection.on('AIUsageUpdated', handler);
+  return () => activeConnection?.off('AIUsageUpdated', handler);
+};

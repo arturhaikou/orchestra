@@ -34,6 +34,7 @@
           <li><a href="workflows.html">Workflows</a></li>
           <li><a href="skills.html">Skills &amp; Tools</a></li>
           <li><a href="jobs.html">Background Jobs</a></li>
+          <li><a href="dashboard.html">Dashboard &amp; Metrics</a></li>
         </ul>
         <h5 style="margin-top:1.5rem">On this page</h5>
         <ul>
@@ -54,7 +55,35 @@
         </p>
 
         <div class="screenshot-frame">
-          <img src="../assets/screenshots/integrations.png" alt="Integrations page" loading="lazy" />
+          <div class="mock-ui">
+            <div class="mu-h1" style="margin-bottom:1rem;">🔌 Integrations</div>
+            <div class="mu-grid mu-grid-3">
+              <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+                  <span style="font-size:1.2rem;">🔵</span>
+                  <span class="mu-tag mu-tag-green"><span class="mu-dot mu-dot-green"></span>Connected</span>
+                </div>
+                <div style="font-weight:700;color:#fff;font-size:0.85rem;margin-bottom:0.2rem;">Acme Corp Jira</div>
+                <div class="mu-muted">Jira Cloud · 142 tickets synced</div>
+              </div>
+              <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+                  <span style="font-size:1.2rem;">⚫</span>
+                  <span class="mu-tag mu-tag-green"><span class="mu-dot mu-dot-green"></span>Connected</span>
+                </div>
+                <div style="font-weight:700;color:#fff;font-size:0.85rem;margin-bottom:0.2rem;">orchestra / backend</div>
+                <div class="mu-muted">GitHub · 38 issues synced</div>
+              </div>
+              <div class="mu-card" style="border-style:dashed;opacity:0.7;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+                  <span style="font-size:1.2rem;">🟠</span>
+                  <span class="mu-tag mu-tag-gray">Not Connected</span>
+                </div>
+                <div style="font-weight:700;color:#fff;font-size:0.85rem;margin-bottom:0.2rem;">GitLab</div>
+                <div class="mu-muted">Connect your GitLab project</div>
+              </div>
+            </div>
+          </div>
           <div class="screenshot-caption">The Integrations page — manage all connected platforms</div>
         </div>
 
@@ -129,7 +158,50 @@
         </p>
 
         <div class="screenshot-frame">
-          <img src="../assets/screenshots/mcp-servers.png" alt="MCP Servers page" loading="lazy" />
+          <div class="mock-ui">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+              <div class="mu-h1">⚡ MCP Servers <span style="color:rgb(148,163,184);font-size:0.75rem;font-weight:400;">3 servers</span></div>
+              <div style="background:rgb(99,102,241);color:#fff;font-size:0.72rem;font-weight:700;padding:0.35rem 0.75rem;border-radius:6px;">+ Add Server</div>
+            </div>
+            <div class="mu-grid mu-grid-3">
+              <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-purple">Stdio</span>
+                  <span class="mu-tag mu-tag-green"><span class="mu-dot mu-dot-green"></span>Online</span>
+                </div>
+                <div style="font-weight:700;color:#fff;margin-bottom:0.2rem;">filesystem</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;font-size:0.68rem;">@modelcontextprotocol/server-filesystem</div>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                  <span class="mu-tag mu-tag-blue">12 tools</span>
+                  <span class="mu-tag mu-tag-gray">No Auth</span>
+                </div>
+              </div>
+              <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-cyan">HTTP</span>
+                  <span class="mu-tag mu-tag-green"><span class="mu-dot mu-dot-green"></span>Online</span>
+                </div>
+                <div style="font-weight:700;color:#fff;margin-bottom:0.2rem;">github-mcp</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;font-size:0.68rem;">https://api.githubcopilot.com/mcp</div>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                  <span class="mu-tag mu-tag-blue">8 tools</span>
+                  <span class="mu-tag mu-tag-yellow">Bearer Token</span>
+                </div>
+              </div>
+              <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-cyan">HTTP</span>
+                  <span class="mu-tag mu-tag-green"><span class="mu-dot mu-dot-green"></span>Online</span>
+                </div>
+                <div style="font-weight:700;color:#fff;margin-bottom:0.2rem;">postgres-mcp</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;font-size:0.68rem;">http://localhost:5433/mcp</div>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                  <span class="mu-tag mu-tag-blue">5 tools</span>
+                  <span class="mu-tag mu-tag-gray">No Auth</span>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="screenshot-caption">MCP Servers — manage registered Model Context Protocol servers</div>
         </div>
 
@@ -185,7 +257,39 @@
         </p>
 
         <div class="screenshot-frame">
-          <img src="../assets/screenshots/cli-integrations.png" alt="CLI Integrations page" loading="lazy" />
+          <div class="mock-ui">
+            <div class="mu-h1" style="margin-bottom:1rem;">⚡ CLI Integrations</div>
+            <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.875rem;">
+                <div style="display:flex;align-items:center;gap:0.875rem;">
+                  <span style="font-size:1.6rem;">&#9889;</span>
+                  <div>
+                    <div style="font-weight:700;color:#fff;font-size:0.9rem;">GitHub Copilot</div>
+                    <div class="mu-muted">CLI agent execution runtime</div>
+                  </div>
+                </div>
+                <span class="mu-tag mu-tag-green"><span class="mu-dot mu-dot-green"></span>Connected</span>
+              </div>
+              <hr class="mu-divider" />
+              <div class="mu-grid mu-grid-2" style="gap:0.5rem;margin-top:0.5rem;">
+                <div><div class="mu-muted" style="font-size:0.62rem;margin-bottom:0.25rem;">DEFAULT MODEL</div><div style="color:#fff;font-weight:600;">claude-sonnet-4-5</div></div>
+                <div><div class="mu-muted" style="font-size:0.62rem;margin-bottom:0.25rem;">REASONING EFFORT</div><div style="color:#fff;font-weight:600;">Medium</div></div>
+                <div><div class="mu-muted" style="font-size:0.62rem;margin-bottom:0.25rem;">TOOL ACCESS</div><div style="color:#fff;font-weight:600;">Read / Write</div></div>
+                <div><div class="mu-muted" style="font-size:0.62rem;margin-bottom:0.25rem;">DISCOVERED MODELS</div><div style="color:#fff;font-weight:600;">8 models</div></div>
+              </div>
+              <div style="margin-top:0.875rem;">
+                <div class="mu-muted" style="font-size:0.62rem;margin-bottom:0.4rem;">AVAILABLE MODELS</div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.3rem;">
+                  <span class="mu-tag mu-tag-blue">claude-sonnet-4-5</span>
+                  <span class="mu-tag mu-tag-blue">claude-haiku-4-5</span>
+                  <span class="mu-tag mu-tag-blue">gpt-4o</span>
+                  <span class="mu-tag mu-tag-blue">gpt-4.1</span>
+                  <span class="mu-tag mu-tag-blue">o3</span>
+                  <span class="mu-tag mu-tag-gray">+3 more</span>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="screenshot-caption">CLI Integrations — configure GitHub Copilot as the agent runtime</div>
         </div>
 

@@ -1,6 +1,7 @@
 using Orchestra.Application.AiCliIntegrations.Interfaces;
 using Orchestra.Domain.Enums;
 using Orchestra.Domain.Interfaces;
+using Orchestra.Infrastructure.Services;
 
 namespace Orchestra.Infrastructure.AiCliIntegrations;
 
@@ -8,13 +9,16 @@ public sealed class AiCliClientFactory : IAiCliClientFactory
 {
     private readonly IAiCliIntegrationDataAccess _dataAccess;
     private readonly ICredentialEncryptionService _encryptionService;
+    private readonly AIUsageMetrics _metrics;
 
     public AiCliClientFactory(
         IAiCliIntegrationDataAccess dataAccess,
-        ICredentialEncryptionService encryptionService)
+        ICredentialEncryptionService encryptionService,
+        AIUsageMetrics metrics)
     {
         _dataAccess = dataAccess;
         _encryptionService = encryptionService;
+        _metrics = metrics;
     }
 
     public async Task<IAiCliClient> CreateClientAsync(
@@ -35,6 +39,7 @@ public sealed class AiCliClientFactory : IAiCliClientFactory
                     modelId,
                     integration.CliPath,
                     reasoningEffort,
+                    _metrics,
                     cancellationToken),
 
             _ => throw new NotSupportedException(
@@ -60,6 +65,7 @@ public sealed class AiCliClientFactory : IAiCliClientFactory
                     modelId,
                     integration.CliPath,
                     reasoningEffort,
+                    _metrics,
                     cancellationToken),
 
             _ => throw new NotSupportedException(
