@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { getAgentTemplates } from '../services/agentService';
 import { AgentTemplateDto } from '../types';
 import TemplateCard from './TemplateCard';
@@ -50,12 +51,21 @@ const BuiltInCatalogue: React.FC<BuiltInCatalogueProps> = ({
     return (
       <div className="flex flex-col items-center justify-center p-12 text-center">
         <p className="text-sm text-red-400 mb-4">{error}</p>
-        <button
-          onClick={fetchTemplates}
-          className="text-sm text-primary hover:underline"
-        >
-          Retry
-        </button>
+        <div className="flex gap-4">
+          <button
+            onClick={fetchTemplates}
+            className="text-sm text-primary hover:underline"
+          >
+            Retry
+          </button>
+          <button
+            onClick={onBack}
+            className="text-sm text-textMuted hover:text-text hover:underline transition-colors flex items-center"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Agents
+          </button>
+        </div>
       </div>
     );
   }
@@ -66,6 +76,13 @@ const BuiltInCatalogue: React.FC<BuiltInCatalogueProps> = ({
 
   return (
     <div>
+      <button
+        onClick={onBack}
+        className="flex items-center text-sm text-textMuted hover:text-text mb-6 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4 mr-2" />
+        Back to Agents
+      </button>
       <div className="mb-6">
         <h2 className="text-2xl font-bold text-text">Deploy Built-In Agent</h2>
         <p className="text-sm text-textMuted mt-1">
