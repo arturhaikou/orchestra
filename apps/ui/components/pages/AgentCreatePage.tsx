@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2, AlertTriangle, Plus, X } from 'lucide-react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { Loader2, AlertTriangle, Plus, X, ArrowLeft } from 'lucide-react';
 import { Agent, Skill, SkillFolder, Tool } from '../../types';
 import { createAgent, getAgents } from '../../services/agentService';
 import { getTools } from '../../services/toolService';
@@ -193,6 +193,9 @@ const AgentCreatePage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-4">
+      <Link to={`/workspaces/${workspaceId}/agents`} className="inline-flex items-center gap-1 text-sm text-textMuted hover:text-text transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" /> Back to Agents
+      </Link>
       <div className="bg-surface border border-border rounded-xl shadow-xl shadow-primary/5 overflow-hidden">
         <div className="px-6 py-4 border-b border-border-elevated flex justify-between items-center">
           <h1 className="text-2xl font-bold bg-gradient-to-r from-text to-textMuted bg-clip-text text-transparent">Create Agent</h1>
