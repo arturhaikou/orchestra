@@ -246,15 +246,11 @@ const CliAgentCreatePage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-4">
+      <Link to={`/workspaces/${workspaceId}/agents`} className="inline-flex items-center gap-1 text-sm text-textMuted hover:text-text transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" /> Back to Agents
+      </Link>
       <div className="bg-surface border border-border rounded-xl shadow-xl shadow-primary/5 overflow-hidden">
-        <div className="px-6 py-4 border-b border-border-elevated flex items-center gap-3">
-          <Link
-            to={`/workspaces/${workspaceId}/agents`}
-            className="text-textMuted hover:text-text transition-colors"
-            aria-label="Back to agents"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
+        <div className="px-6 py-4 border-b border-border-elevated flex justify-between items-center">
           <h1 className="text-2xl font-bold bg-gradient-to-r from-text to-textMuted bg-clip-text text-transparent">Create CLI-Based Agent</h1>
         </div>
 
