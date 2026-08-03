@@ -413,15 +413,19 @@ public class AgentRuntimeService : IAgentRuntimeService
             cancellationToken);
 
 #pragma warning disable MAAI001
-        var agent = chatClient.AsAIAgent(new ChatClientAgentOptions
-        {
-            Name = agentEntity.Name,
-            ChatOptions = new ChatOptions
+        var agent = chatClient
+            .AsAIAgent(new ChatClientAgentOptions
             {
-                Instructions = agentEntity.CustomInstructions ?? agentEntity.ProjectPrinciples,
-                Tools = aiFunctions.Cast<AITool>().ToList()
-            }
-        });
+                Name = agentEntity.Name,
+                ChatOptions = new ChatOptions
+                {
+                    Instructions = agentEntity.CustomInstructions ?? agentEntity.ProjectPrinciples,
+                    Tools = aiFunctions.Cast<AITool>().ToList()
+                }
+            })
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: "Experimental.Microsoft.Agents.AI")
+            .Build();
 
         var session = await agent.DeserializeSessionAsync(
             System.Text.Json.JsonDocument.Parse(snapshot.SerializedSessionJson).RootElement,

@@ -83,13 +83,21 @@ public sealed class GithubCopilotCliClient : IAiCliClient
     public AIAgent AsAgent(string? instructions, string name, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null)
     {
         var config = BuildSessionConfig(instructions, name, _allowedTools, skillDirectories: skillDirectories, skillNames: skillNames);
-        return _copilotClient.AsAIAgent(sessionConfig: config, name: name);
+        return _copilotClient
+            .AsAIAgent(sessionConfig: config, name: name)
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: "Experimental.Microsoft.Agents.AI")
+            .Build();
     }
 
     public AIAgent AsReadOnlyAgent(string? instructions, string name, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null)
     {
         var config = BuildSessionConfig(instructions, name, ReadOnlyToolSet, skillDirectories: skillDirectories, skillNames: skillNames);
-        return _copilotClient.AsAIAgent(sessionConfig: config, name: name);
+        return _copilotClient
+            .AsAIAgent(sessionConfig: config, name: name)
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: "Experimental.Microsoft.Agents.AI")
+            .Build();
     }
 
     /// <summary>
@@ -119,7 +127,7 @@ public sealed class GithubCopilotCliClient : IAiCliClient
 
         var response = await session.SendAndWaitAsync(
             new MessageOptions { Prompt = prompt },
-            timeout: TimeSpan.FromMinutes(25),
+            timeout: TimeSpan.FromMinutes(120),
             cancellationToken: cancellationToken);
 
         return response?.Data.Content;

@@ -54,7 +54,7 @@ const Header: React.FC<HeaderProps> = ({ isDarkMode, toggleTheme, toggleSidebar,
                 {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
              </button>
 
-             <AgentQuestionsBell workspaceId={workspaceId} />
+             <AgentQuestionsBell />
           </div>
         </header>
     );
@@ -68,6 +68,7 @@ function deriveActiveView(pathname: string): string {
         dashboard: 'Dashboard',
         tickets: 'Tickets',
         agents: 'Agents',
+        templates: 'Templates',
         jobs: 'Jobs',
         skills: 'Skills',
         workflows: 'Workflows',

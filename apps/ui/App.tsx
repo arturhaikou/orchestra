@@ -7,6 +7,7 @@ import AgentCreatePage from './components/pages/AgentCreatePage';
 import AgentEditPage from './components/pages/AgentEditPage';
 import CliAgentCreatePage from './components/pages/CliAgentCreatePage';
 import DeployBuiltInAgentPage from './components/pages/DeployBuiltInAgentPage';
+import TemplatesPage from './components/pages/TemplatesPage';
 import IntegrationCreatePage from './components/pages/IntegrationCreatePage';
 import IntegrationEditPage from './components/pages/IntegrationEditPage';
 import EditMcpServerPage from './components/pages/EditMcpServerPage';
@@ -43,7 +44,6 @@ import { getWorkspaces } from './services/workspaceService';
 import AuthGuard from './components/AuthGuard';
 import WorkspaceLayout from './components/WorkspaceLayout';
 import PostLoginRedirect from './components/PostLoginRedirect';
-import BotWidget from './components/global/BotWidget';
 import { Loader2 } from 'lucide-react';
 
 const RedirectToMcpNew: React.FC = () => {
@@ -155,6 +155,7 @@ const App: React.FC = () => {
           <Route path="agents/:agentId/edit" element={<AgentEditPage />} />
           <Route path="agents/deploy/:templateId" element={<DeployBuiltInAgentPage />} />
           <Route path="agents" element={<AgentsList />} />
+          <Route path="templates" element={<TemplatesPage />} />
           <Route path="skills/new" element={<SkillCreatePage />} />
           <Route path="skills/:skillId/edit" element={<SkillEditPage />} />
           <Route path="skills" element={<SkillsAndFoldersListPage />} />
@@ -188,7 +189,7 @@ const App: React.FC = () => {
 
         <Route path="/" element={
           isAuthenticated ? (
-            <AuthGuard><PostLoginRedirect /></AuthGuard>
+            <AuthGuard><PostLoginRedirect onLogout={handleLogout} /></AuthGuard>
           ) : (
             <WelcomePage isDarkMode={isDarkMode} toggleTheme={toggleTheme} />
           )
@@ -237,8 +238,6 @@ const App: React.FC = () => {
       {appToast && (
         <Toast message={appToast.message} type={appToast.type} onClose={() => setAppToast(null)} />
       )}
-
-      {isAuthenticated && <BotWidget />}
     </>
   );
 };

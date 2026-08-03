@@ -29,6 +29,7 @@
         <h5>Features</h5>
         <ul>
           <li><a href="agents.html">AI Agents</a></li>
+          <li><a href="starter-templates.html">Starter Templates</a></li>
           <li><a href="integrations.html">Integrations &amp; MCP</a></li>
           <li><a href="tickets.html">Ticket Management</a></li>
           <li><a href="workflows.html" class="active">Workflows</a></li>
@@ -39,6 +40,7 @@
         <h5 style="margin-top:1.5rem">On this page</h5>
         <ul>
           <li><a href="#overview">Overview</a></li>
+          <li><a href="#starter-templates">Starter Templates</a></li>
           <li><a href="#visual-builder">Visual Builder</a></li>
           <li><a href="#node-types">Node Types</a></li>
           <li><a href="#execution">Execution Tracking</a></li>
@@ -123,6 +125,67 @@
           <span class="alert-icon">💡</span>
           <div>
             <p><strong>Use case example:</strong> A typical SDLC workflow might look like: <em>Trigger (new Jira ticket)</em> → <em>Coding Agent</em> → <em>Code Review Agent</em> → <em>Update Jira status</em>. Each stage waits for the previous one to complete.</p>
+          </div>
+        </div>
+
+        <h2 id="starter-templates" style="margin-top:2.5rem">Workflow Starter Templates</h2>
+        <p>
+          Instead of building workflows from scratch, you can use pre-built <strong>Workflow Starter Templates</strong> — carefully designed multi-agent pipelines that you can use immediately or customize to fit your needs.
+        </p>
+
+        <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card">
+            <span class="card-icon">⚡</span>
+            <div class="card-title">Pre-built blueprints</div>
+            <p class="card-desc">Each template is a complete, tested workflow that combines multiple agents in a logical sequence — e.g., Planning Agent → Coding Agent.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">🔧</span>
+            <div class="card-title">Auto-agent creation</div>
+            <p class="card-desc">Missing agents are created automatically when you use a template. If an agent already exists in your workspace, it's reused.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">📋</span>
+            <div class="card-title">Availability checking</div>
+            <p class="card-desc">Templates show which agents already exist, which will be created, and which are blocked due to missing prerequisites.</p>
+          </div>
+          <div class="card">
+            <span class="card-icon">✏️</span>
+            <div class="card-title">Fully customizable</div>
+            <p class="card-desc">Use a template as a starting point, then edit agent assignments, add branches, or modify the pipeline in the visual builder.</p>
+          </div>
+        </div>
+
+        <h3 style="margin-bottom:0.75rem;">Available Templates</h3>
+        <div class="table-wrap" style="margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Template</th><th>Steps</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Plan → Code Pipeline</strong></td>
+                <td>Planning Agent → Coding Agent</td>
+                <td>A two-step workflow that combines analysis and implementation. The Planning Agent creates a detailed plan; the Coding Agent implements the solution based on that plan.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-bottom:0.75rem;">How to Use a Template</h3>
+        <ol style="margin-bottom:2rem;padding-left:1.5rem;text-align:left;">
+          <li style="margin-bottom:0.75rem;"><strong>Navigate to Templates:</strong> Go to the <code>Templates</code> page and select the <strong>Workflow Templates</strong> tab.</li>
+          <li style="margin-bottom:0.75rem;"><strong>Review the Template:</strong> Click the 📖 icon to see the usage guide, or click the card to open the usage modal.</li>
+          <li style="margin-bottom:0.75rem;"><strong>Check Agent Availability:</strong> The modal shows which agents exist, which will be created, and any blocking issues.</li>
+          <li style="margin-bottom:0.75rem;"><strong>Confirm:</strong> Click <strong>Use Template</strong>. Missing agents are created automatically, then you're taken to the Workflow Builder with the template pre-loaded.</li>
+          <li style="margin-bottom:0.75rem;"><strong>Customize (Optional):</strong> Adjust agent assignments, add branches, or modify the workflow as needed.</li>
+          <li style="margin-bottom:0.75rem;"><strong>Save:</strong> Give your workflow a name and save it. You can now trigger it manually or connect it to events.</li>
+        </ol>
+
+        <div class="alert alert-tip">
+          <span class="alert-icon">💡</span>
+          <div>
+            <p><strong>Pro tip:</strong> Templates are a fast way to get started. Create your first workflow from a template, then build custom workflows as you learn the patterns.</p>
           </div>
         </div>
 

@@ -156,7 +156,11 @@ public sealed class DynamicWorkspaceAgent : AIAgent
 #pragma warning restore MAAI001
         }
 
-        return context.ChatClient!.AsAIAgent(agentOptions);
+        return context.ChatClient!
+            .AsAIAgent(agentOptions)
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: "Experimental.Microsoft.Agents.AI")
+            .Build();
     }
 
     public override object? GetService(Type serviceType, object? serviceKey = null) => null;

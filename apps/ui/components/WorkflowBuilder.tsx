@@ -27,7 +27,7 @@ import {
   Plus, Trash2, Loader2, Save, ArrowLeft, AlertTriangle,
   ToggleLeft, ToggleRight, Bot, X, Search, GitBranch, Layout,
 } from 'lucide-react';
-import { WorkflowDefinition, Agent } from '../types';
+import { WorkflowDefinition, Agent, PendingWorkflowTemplate } from '../types';
 import {
   getWorkflowDefinitions,
   createWorkflowDefinition,
@@ -96,7 +96,7 @@ const PILL_X_OFF = (STEP_W - PILL_W) / 2;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-interface WorkflowBuilderProps { workspaceId: string; }
+interface WorkflowBuilderProps { workspaceId: string; pendingWorkflowTemplate?: PendingWorkflowTemplate; }
 
 interface AgentStepNodeData {
   agentId: string;
@@ -1099,7 +1099,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
 
 // ── WorkflowBuilder (list view + editor host) ─────────────────────────────────
 
-const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId }) => {
+const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingWorkflowTemplate }) => {
   const [view, setView] = useState<'list' | 'editor'>('list');
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -1121,11 +1121,68 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId }) => {
     if (!workspaceId) return;
     setIsLoading(true);
     Promise.all([getWorkflowDefinitions(workspaceId), getAgents(workspaceId), getWorkflowSystemTools()])
-      .then(([wfs, ags, tools]) => { setWorkflows(wfs); setAgents(ags); setAvailableSystemTools(tools); })
+      .then(([wfs, ags, tools]) => {
+        setWorkflows(wfs);
+        setAgents(ags);
+        setAvailableSystemTools(tools);
+
+        // Handle pending workflow template
+        if (pendingWorkflowTemplate) {
+          setInitName(pendingWorkflowTemplate.name);
+          setInitDescription(pendingWorkflowTemplate.description);
+
+          // Build nodes and edges from template
+          const nodes: Node[] = [
+            { id: 'start', type: 'startNode', position: { x: PILL_X_OFF, y: 0 }, data: {}, selectable: false },
+          ];
+          const edges: Edge[] = [];
+
+          let lastNodeId = 'start';
+          let yPos = NODE_Y_GAP;
+
+          pendingWorkflowTemplate.steps.forEach((step, idx) => {
+            const nodeId = `step-${crypto.randomUUID()}`;
+            nodes.push({
+              id: nodeId,
+              type: 'agentStep',
+              position: { x: PILL_X_OFF, y: yPos },
+              data: {
+                agentId: step.agentId,
+                agentName: step.agentName,
+                agentRole: step.agentRole,
+                instructionOverride: '',
+                passPreviousOutput: step.passPreviousOutput,
+                systemTools: []
+              } as AgentStepNodeData,
+            });
+
+            edges.push(makeEdge(`e-${lastNodeId}-${nodeId}`, lastNodeId, nodeId));
+            lastNodeId = nodeId;
+            yPos += NODE_Y_GAP;
+          });
+
+          const endNodeId = 'end-' + crypto.randomUUID();
+          nodes.push({
+            id: endNodeId,
+            type: 'endNode',
+            position: { x: PILL_X_OFF, y: yPos },
+            data: {},
+            selectable: false,
+          });
+          edges.push(makeEdge(`e-${lastNodeId}-${endNodeId}`, lastNodeId, endNodeId));
+
+          setInitNodes(nodes);
+          setInitEdges(edges);
+          setView('editor');
+        }
+      })
       .catch(console.error)
       .finally(() => setIsLoading(false));
-    setView('list');
-  }, [workspaceId]);
+
+    if (!pendingWorkflowTemplate) {
+      setView('list');
+    }
+  }, [workspaceId, pendingWorkflowTemplate]);
 
   const buildGraph = useCallback((wf: WorkflowDefinition | null) => {
     const wfId = wf?.id ?? 'new';

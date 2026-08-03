@@ -1,15 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell } from 'lucide-react';
-import { useAgentQuestions } from '../../hooks/useAgentQuestions';
+import { useGlobalAgentQuestions } from '../../hooks/useGlobalAgentQuestions';
 import AgentNotificationsPanel from './AgentNotificationsPanel';
 
-interface Props {
-  workspaceId: string;
-}
-
-const AgentQuestionsBell: React.FC<Props> = ({ workspaceId }) => {
-  const { questions, pendingCount, refetch } = useAgentQuestions(workspaceId);
+const AgentQuestionsBell: React.FC = () => {
+  const { questions, totalCount, removeQuestion } = useGlobalAgentQuestions();
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -49,11 +45,11 @@ const AgentQuestionsBell: React.FC<Props> = ({ workspaceId }) => {
         ref={buttonRef}
         onClick={() => setIsPanelOpen(!isPanelOpen)}
         className="relative text-textMuted hover:text-text transition-colors p-2 rounded-full hover:bg-surfaceHighlight"
-        aria-label={`Pending questions: ${pendingCount}`}
+        aria-label={`Pending questions: ${totalCount}`}
         aria-expanded={isPanelOpen}
       >
         <Bell className="w-5 h-5" />
-        {pendingCount > 0 && (
+        {totalCount > 0 && (
           <span className="absolute top-1 right-1 w-3 h-3 bg-red-500 rounded-full ring-2 ring-surface"></span>
         )}
       </button>
@@ -62,7 +58,10 @@ const AgentQuestionsBell: React.FC<Props> = ({ workspaceId }) => {
         <div ref={panelRef}>
           <AgentNotificationsPanel
             questions={questions}
-            onRefresh={refetch}
+            onQuestionAnswered={(id) => {
+              removeQuestion(id);
+              if (questions.length <= 1) setIsPanelOpen(false);
+            }}
             position={panelPosition}
           />
         </div>,

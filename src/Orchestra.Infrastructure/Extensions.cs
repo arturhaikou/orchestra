@@ -12,6 +12,7 @@ using Orchestra.Application.Jobs.Services;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Application.Agents.Services;
 using Orchestra.Application.Agents.Templates;
+using Orchestra.Application.Agents.StarterTemplates;
 using Orchestra.Application.Tools.Services;
 using Orchestra.Application.Workflows.Interfaces;
 using Orchestra.Application.Workflows.Services;
@@ -88,6 +89,8 @@ public static class Extensions
         // Bind ADF conversion service configuration from appsettings.json
         builder.Services.Configure<AdfConversionServiceOptions>(
             builder.Configuration.GetSection("AdfConversionService"));
+        builder.Services.Configure<AzureOpenAISettings>(
+            builder.Configuration.GetSection(AzureOpenAISettings.SectionName));
 
         builder.Services.AddScoped<IPasswordHashingService, PasswordHashingService>();
         builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -99,6 +102,7 @@ public static class Extensions
         builder.Services.AddScoped<IAgentService, AgentService>();
         builder.Services.AddSingleton<ICredentialEncryptionService, CredentialEncryptionService>();
         builder.Services.AddSingleton<IBuiltInAgentTemplateRegistry, BuiltInAgentTemplateRegistry>();
+        builder.Services.AddSingleton<IAgentStarterTemplateRegistry, AgentStarterTemplateRegistry>();
         builder.Services.AddSingleton<ITemplateRegistry, TemplateRegistry>();
         builder.Services.AddScoped<ITemplateAvailabilityResolver, TemplateAvailabilityResolver>();
         builder.Services.AddScoped<IIntegrationDataAccess, IntegrationDataAccess>();
@@ -249,6 +253,7 @@ public static class Extensions
         builder.Services.AddScoped<IWorkflowExecutionService, WorkflowExecutionService>();
         builder.Services.AddScoped<IWorkflowExecutionEngine, WorkflowExecutionEngine>();
         builder.Services.AddScoped<IWorkflowSystemToolRegistry, WorkflowSystemToolRegistry>();
+        builder.Services.AddSingleton<Orchestra.Application.Workflows.StarterTemplates.IWorkflowStarterTemplateRegistry, Orchestra.Application.Workflows.StarterTemplates.WorkflowStarterTemplateRegistry>();
 
         // AG-UI streaming endpoint services
         builder.Services.AddHttpContextAccessor();

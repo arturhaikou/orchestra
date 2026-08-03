@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Domain.Entities;
@@ -34,7 +35,8 @@ public class AIProviderResolverTests
             Substitute.For<IAIUsageDataAccess>(),
             new AIUsageContext(),
             new AIUsageMetrics(meterFactory),
-            Substitute.For<ILogger<CostTrackingChatClientMiddleware>>());
+            Substitute.For<ILogger<CostTrackingChatClientMiddleware>>(),
+            Options.Create(new AzureOpenAISettings()));
     }
 
     // ─────────────────────────────────────────────────────────────────────

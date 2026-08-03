@@ -1,12 +1,12 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { 
-  Layers, 
-  Ticket as TicketIcon, 
-  Bot, 
-  GitBranch, 
-  Cpu, 
+import {
+  Layers,
+  Ticket as TicketIcon,
+  Bot,
+  GitBranch,
+  Cpu,
   Settings,
   ChevronDown,
   Plus,
@@ -22,7 +22,8 @@ import {
   Activity,
   Workflow,
   Folder,
-  LayoutDashboard
+  LayoutDashboard,
+  LayoutTemplate
 } from 'lucide-react';
 import { Workspace, User } from '../types';
 import { getUser } from '../services/authService';
@@ -196,6 +197,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <SidebarItem icon={Terminal} label="CLI Integrations" to={`/workspaces/${activeWorkspaceId}/cli-integrations`} active={isActiveSection('cli-integrations')} onClick={onClose} />
           <SidebarItem icon={TicketIcon} label="Tickets" to={`/workspaces/${activeWorkspaceId}/tickets`} active={isActive('tickets')} onClick={onClose} />
           <SidebarItem icon={Bot} label="Agents" to={`/workspaces/${activeWorkspaceId}/agents`} active={isActive('agents')} onClick={onClose} />
+          <SidebarItem icon={LayoutTemplate} label="Templates" to={`/workspaces/${activeWorkspaceId}/templates`} active={isActive('templates')} onClick={onClose} />
           <SidebarItem icon={Activity} label="Jobs" to={`/workspaces/${activeWorkspaceId}/jobs`} active={isActive('jobs')} onClick={onClose} />
           <SidebarItem icon={BookOpen} label="Skills" to={`/workspaces/${activeWorkspaceId}/skills`} active={isActiveSection('skills') || isActiveSection('skill-folders')} onClick={onClose} />
           <SidebarItem icon={Workflow} label="Workflows" to={`/workspaces/${activeWorkspaceId}/workflows`} active={isActive('workflows')} onClick={onClose} />

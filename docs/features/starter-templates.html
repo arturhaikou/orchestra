@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Starter Templates — Orchestra Docs</title>
+  <meta name="description" content="Pre-built, customizable agent blueprints to jumpstart your AI automation workflows." />
+  <link rel="icon" href="../assets/orchestra_logo.png" />
+  <link rel="stylesheet" href="../assets/docs.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <a href="../index.html" class="navbar-brand">
+      <img src="../assets/orchestra_logo.png" alt="Orchestra" />
+      Orchestra <span style="color:rgba(148,163,184,0.6);font-weight:400;font-size:0.8rem;margin-left:0.25rem">Docs</span>
+    </a>
+    <ul class="navbar-links" id="nav-links">
+      <li><a href="../getting-started.html">Getting Started</a></li>
+      <li><a href="../architecture.html">Architecture</a></li>
+      <li><a href="agents.html" class="active">Features</a></li>
+      <li><a href="https://github.com/arturhaikou/orchestra" target="_blank" rel="noopener">GitHub ↗</a></li>
+    </ul>
+    <div class="hamburger" id="hamburger"><span></span><span></span><span></span></div>
+  </nav>
+
+  <div class="page-wrapper">
+    <div class="docs-layout">
+      <aside class="docs-sidebar">
+        <h5>Features</h5>
+        <ul>
+          <li><a href="agents.html">AI Agents</a></li>
+          <li><a href="starter-templates.html" class="active">Starter Templates</a></li>
+          <li><a href="integrations.html">Integrations &amp; MCP</a></li>
+          <li><a href="tickets.html">Ticket Management</a></li>
+          <li><a href="workflows.html">Workflows</a></li>
+          <li><a href="skills.html">Skills &amp; Tools</a></li>
+          <li><a href="jobs.html">Background Jobs</a></li>
+          <li><a href="dashboard.html">Dashboard &amp; Metrics</a></li>
+        </ul>
+        <h5 style="margin-top:1.5rem">On this page</h5>
+        <ul>
+          <li><a href="#overview">Overview</a></li>
+          <li><a href="#available-templates">Available Templates</a></li>
+          <li><a href="#using-templates">Using Templates</a></li>
+          <li><a href="#predefined-tools">Predefined Tools</a></li>
+          <li><a href="#comparison">Regular vs CLI Templates</a></li>
+        </ul>
+      </aside>
+
+      <main class="docs-content">
+        <div class="section-label">Features</div>
+        <h1 id="overview">Agent Starter Templates</h1>
+        <p class="page-desc">
+          Starter Templates are pre-built, production-ready agent blueprints designed to accelerate common workflows. Each template includes pre-written system instructions, recommended tools, skills, and sub-agents. Unlike built-in agents, templates are fully editable — use them as starting points and customize every field to fit your needs.
+        </p>
+
+        <div class="screenshot-frame">
+          <div class="mock-ui">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+              <div class="mu-h1">✨ Templates <span style="color:rgb(148,163,184);font-size:0.75rem;font-weight:400;">4 available</span></div>
+              <div style="background:rgb(99,102,241);color:#fff;font-size:0.72rem;font-weight:700;padding:0.35rem 0.75rem;border-radius:6px;">← Back to Agents</div>
+            </div>
+            <div class="mu-grid mu-grid-2">
+              <div class="mu-card" style="border-color:rgba(168,85,247,0.35);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-purple">Product</span>
+                </div>
+                <div style="font-size:0.92rem;font-weight:700;color:#fff;margin-bottom:0.2rem;">🧠 Product Brainstormer</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;">Lead Product Manager at your side</div>
+                <div class="mu-muted">Ideation · Codebase Exploration · Ticket Creation</div>
+                <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:rgb(148,163,184);cursor:pointer;">💡 Details</button>
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:none;background:rgb(99,102,241);color:#fff;cursor:pointer;">Use Template</button>
+                </div>
+              </div>
+              <div class="mu-card" style="border-color:rgba(34,211,238,0.25);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-cyan">Code</span>
+                </div>
+                <div style="font-size:0.92rem;font-weight:700;color:#fff;margin-bottom:0.2rem;">💻 Dev Planning Agent</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;">Technical architect for implementation planning</div>
+                <div class="mu-muted">Codebase Understanding · Architecture · Planning</div>
+                <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:rgb(148,163,184);cursor:pointer;">💡 Details</button>
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:none;background:rgb(99,102,241);color:#fff;cursor:pointer;">Use Template</button>
+                </div>
+              </div>
+              <div class="mu-card" style="border-color:rgba(16,185,129,0.3);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-green">Test</span>
+                  <span class="mu-tag mu-tag-purple" style="background:rgba(168,85,247,0.2);color:rgb(168,85,247);">CLI</span>
+                </div>
+                <div style="font-size:0.92rem;font-weight:700;color:#fff;margin-bottom:0.2rem;">🧪 QA Agent</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;">Playwright-powered automated UI testing</div>
+                <div class="mu-muted">Test Generation · Validation · Test Documentation</div>
+                <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:rgb(148,163,184);cursor:pointer;">💡 Details</button>
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:none;background:rgb(99,102,241);color:#fff;cursor:pointer;">Use Template</button>
+                </div>
+              </div>
+              <div class="mu-card" style="border-color:rgba(168,85,247,0.25);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.6rem;">
+                  <span class="mu-tag mu-tag-purple">Strategy</span>
+                </div>
+                <div style="font-size:0.92rem;font-weight:700;color:#fff;margin-bottom:0.2rem;">📋 BA Agent</div>
+                <div class="mu-muted" style="margin-bottom:0.5rem;">Senior Business Analyst & Product Manager</div>
+                <div class="mu-muted">Requirements Discovery · Epic Creation · Story Generation</div>
+                <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:rgb(148,163,184);cursor:pointer;">💡 Details</button>
+                  <button style="flex:1;padding:0.4rem;font-size:0.75rem;border-radius:4px;border:none;background:rgb(99,102,241);color:#fff;cursor:pointer;">Use Template</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="screenshot-caption">The Templates page — browse and deploy starter templates</div>
+        </div>
+
+        <!-- Available Templates -->
+        <h2 id="available-templates" style="margin-top:2.5rem">Available Templates</h2>
+        <p>Orchestra ships four starter templates covering key automation scenarios:</p>
+
+        <div class="feature-grid" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="card" style="border-color:rgba(168,85,247,0.3);">
+            <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+              <span class="badge badge-purple">Regular</span>
+            </div>
+            <div class="card-title">🧠 Product Brainstormer</div>
+            <p class="card-desc">Lead Product Manager guiding ideation, codebase exploration, and ticket creation. Recommended for product strategy and feature scoping.</p>
+            <ul style="margin-top:0.75rem;font-size:0.85rem;">
+              <li>Ideation and brainstorming</li>
+              <li>Codebase exploration</li>
+              <li>Jira ticket creation</li>
+            </ul>
+          </div>
+          <div class="card" style="border-color:rgba(34,211,238,0.3);">
+            <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+              <span class="badge badge-cyan">Regular</span>
+            </div>
+            <div class="card-title">💻 Dev Planning Agent</div>
+            <p class="card-desc">Technical architect for implementation planning. Analyzes codebase, proposes architecture, and generates development roadmaps.</p>
+            <ul style="margin-top:0.75rem;font-size:0.85rem;">
+              <li>Architecture analysis</li>
+              <li>Technical planning</li>
+              <li>Implementation roadmaps</li>
+            </ul>
+          </div>
+          <div class="card" style="border-color:rgba(16,185,129,0.3);">
+            <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+              <span class="badge badge-emerald">CLI Agent</span>
+            </div>
+            <div class="card-title">🧪 QA Agent</div>
+            <p class="card-desc">Playwright-powered automated UI testing agent. Validates user workflows, generates test cases, and documents test coverage with screenshots.</p>
+            <ul style="margin-top:0.75rem;font-size:0.85rem;">
+              <li>Playwright test generation</li>
+              <li>UI validation</li>
+              <li>Test documentation with images</li>
+            </ul>
+          </div>
+          <div class="card" style="border-color:rgba(168,85,247,0.25);">
+            <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+              <span class="badge badge-purple">Regular</span>
+            </div>
+            <div class="card-title">📋 BA Agent</div>
+            <p class="card-desc">Senior Business Analyst & Product Manager. Conducts multi-round discovery, generates Functional Requirements, and creates Jira epics.</p>
+            <ul style="margin-top:0.75rem;font-size:0.85rem;">
+              <li>Requirements discovery</li>
+              <li>Epic creation</li>
+              <li>User story generation</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Using Templates -->
+        <h2 id="using-templates" style="margin-top:2.5rem">Using Templates</h2>
+        <p>Starter Templates are accessed from a dedicated <strong>Templates</strong> page in the workspace sidebar.</p>
+
+        <div class="steps" style="margin-top:1rem;margin-bottom:2rem;">
+          <div class="step">
+            <div class="step-number">1</div>
+            <div class="step-content">
+              <div class="step-title">Navigate to Templates</div>
+              <p class="step-desc">Click <em>Templates</em> in the sidebar under your workspace to view the template catalogue.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-number">2</div>
+            <div class="step-content">
+              <div class="step-title">Preview or Use</div>
+              <p class="step-desc">Click the 💡 icon to preview template details (tools, skills, sub-agents, workflow examples), or click <em>Use Template</em> to proceed to agent creation.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-number">3</div>
+            <div class="step-content">
+              <div class="step-title">Customize and Deploy</div>
+              <p class="step-desc">All template fields are fully editable. Modify name, role, instructions, tool selections, or any other field. Submit to create your custom agent.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-tip">
+          <span class="alert-icon">💡</span>
+          <div>
+            <p><strong>Fully customizable:</strong> Templates are starting points, not locked blueprints. Every field — name, role, capabilities, instructions, tools, skills — can be edited before creating the agent. There are no field restrictions or versioning requirements.</p>
+          </div>
+        </div>
+
+        <!-- Predefined Tools -->
+        <h2 id="predefined-tools" style="margin-top:2.5rem">Predefined Tools</h2>
+        <p>
+          Each template includes a recommended set of tools, pre-selected and ready for use. When you use a template, these tools are automatically added to the agent form. You can:
+        </p>
+        <ul style="margin-top:0.75rem;">
+          <li>Add or remove tools freely</li>
+          <li>Modify tool selections before deployment</li>
+          <li>Use the template's suggestions as a starting point</li>
+        </ul>
+
+        <h3 style="margin-top:1.5rem;margin-bottom:0.75rem;">Tool Categories &amp; Filtering</h3>
+        <p>
+          Some templates use tools from specific categories (e.g., INTERNAL tools). The template registry handles category-aware tool matching:
+        </p>
+        <ul style="margin-top:0.75rem;margin-bottom:1rem;">
+          <li><strong>Category specified:</strong> Only tools matching both the action name and category are selected</li>
+          <li><strong>Category omitted:</strong> Tools are matched by action name only, regardless of category</li>
+        </ul>
+
+        <div class="alert alert-info">
+          <span class="alert-icon">ℹ️</span>
+          <div>
+            <p><strong>Example:</strong> The QA Agent template specifies the INTERNAL category for <code>add_comment</code> and <code>add_comment_with_images</code> tools. This prevents Jira tools with the same action names from being selected — only INTERNAL tools matching those names are pre-selected.</p>
+          </div>
+        </div>
+
+        <!-- Comparison -->
+        <h2 id="comparison" style="margin-top:2.5rem">Regular vs CLI Templates</h2>
+        <p>
+          Starter Templates come in two flavors, each suited to different use cases:
+        </p>
+
+        <div class="table-wrap" style="margin-top:1rem;margin-bottom:2rem;">
+          <table>
+            <thead>
+              <tr><th>Aspect</th><th>Regular Templates</th><th>CLI Templates</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>AI Provider</strong></td>
+                <td>Uses workspace default model</td>
+                <td>Requires CLI integration (GitHub Copilot, etc.)</td>
+              </tr>
+              <tr>
+                <td><strong>Navigation</strong></td>
+                <td>Routes to <em>/agents/new</em></td>
+                <td>Routes to <em>/agents/new-cli</em></td>
+              </tr>
+              <tr>
+                <td><strong>Setup</strong></td>
+                <td>Faster — minimal configuration</td>
+                <td>Requires CLI integration selection + reasoning effort</td>
+              </tr>
+              <tr>
+                <td><strong>Use Cases</strong></td>
+                <td>Product planning, analysis, discovery</td>
+                <td>Code generation, testing, file operations</td>
+              </tr>
+              <tr>
+                <td><strong>Examples</strong></td>
+                <td>Product Brainstormer, Dev Planning Agent, BA Agent</td>
+                <td>QA Agent</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:1.5rem;margin-bottom:0.75rem;">Template Workflow</h3>
+
+        <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:1.5rem;">
+          <div class="card">
+            <div class="card-title">Regular Template Flow</div>
+            <div style="font-size:0.85rem;margin-top:0.75rem;line-height:1.6;">
+              <strong>Templates page</strong>
+              <br>↓
+              <br><strong>Use Template</strong>
+              <br>↓
+              <br><strong>/agents/new</strong> (pre-populated)
+              <br>↓
+              <br>Customize & submit
+              <br>↓
+              <br>Agent created with workspace AI model
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">CLI Template Flow</div>
+            <div style="font-size:0.85rem;margin-top:0.75rem;line-height:1.6;">
+              <strong>Templates page</strong>
+              <br>↓
+              <br><strong>Use Template</strong>
+              <br>↓
+              <br><strong>/agents/new-cli</strong> (pre-populated)
+              <br>↓
+              <br>Select CLI integration & reasoning
+              <br>↓
+              <br>Customize & submit
+              <br>↓
+              <br>Agent created with CLI provider
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-tip">
+          <span class="alert-icon">💡</span>
+          <div>
+            <p><strong>Best practice:</strong> Review the template's usage information (via the 💡 Details button) to understand recommended tools, sub-agents, and common workflows before deploying. This ensures you don't miss optional but valuable integrations.</p>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+    <footer>
+      <p>
+        <strong style="color:rgb(var(--text))">Orchestra</strong> · AI SDLC Automation Platform ·
+        <a href="https://github.com/arturhaikou/orchestra" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="https://github.com/arturhaikou/orchestra/issues" target="_blank" rel="noopener">Report an Issue</a>
+      </p>
+    </footer>
+  </div>
+  <script src="../assets/docs.js"></script>
+</body>
+</html>

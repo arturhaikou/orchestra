@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using Orchestra.Application.Agents.DTOs;
+using Orchestra.Application.Agents.StarterTemplates;
 using Orchestra.Application.Auth.DTOs;
 using Orchestra.Application.Common.Exceptions;
 using Orchestra.Application.Common.Interfaces;
@@ -14,15 +15,18 @@ namespace Orchestra.ApiService.Controllers;
 public class AgentsController : ControllerBase
 {
     private readonly IAgentService _agentService;
+    private readonly IAgentStarterTemplateRegistry _agentStarterTemplateRegistry;
     private readonly IWorkspaceAuthorizationService _workspaceAuthorizationService;
     private readonly ILogger<AgentsController> _logger;
 
     public AgentsController(
         IAgentService agentService,
+        IAgentStarterTemplateRegistry agentStarterTemplateRegistry,
         IWorkspaceAuthorizationService workspaceAuthorizationService,
         ILogger<AgentsController> logger)
     {
         _agentService = agentService;
+        _agentStarterTemplateRegistry = agentStarterTemplateRegistry;
         _workspaceAuthorizationService = workspaceAuthorizationService;
         _logger = logger;
     }
@@ -117,6 +121,32 @@ public class AgentsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving agent templates for workspace {WorkspaceId}", workspaceId);
+            return StatusCode(500, new ErrorResponse("An unexpected error occurred"));
+        }
+    }
+
+    /// <summary>
+    /// Get all starter templates (global, no workspace scoping needed)
+    /// </summary>
+    [HttpGet("starter-templates")]
+    [ProducesResponseType(typeof(List<AgentStarterTemplateDto>), 200)]
+    [ProducesResponseType(typeof(ErrorResponse), 500)]
+    public IActionResult GetStarterTemplates()
+    {
+        try
+        {
+            var templates = _agentStarterTemplateRegistry.GetAll()
+                .Select(t => new AgentStarterTemplateDto(
+                    t.Id, t.Name, t.Role, t.Description, t.Capabilities,
+                    t.CustomInstructions, t.UsageGuide, t.IsCliAgent,
+                    t.SuggestedToolLabels, t.SuggestedSubAgentDescriptions,
+                    t.SuggestedSkillDescriptions, t.PredefinedTools.Select(pt => new PredefinedToolDto(pt.ToolName, pt.Category)).ToList()))
+                .ToList();
+            return Ok(templates);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving starter templates");
             return StatusCode(500, new ErrorResponse("An unexpected error occurred"));
         }
     }

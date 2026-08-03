@@ -1,5 +1,5 @@
 
-import { Agent, AgentTemplateDto, CreateAgentFromTemplateRequest, McpToolSelection } from '../types';
+import { Agent, AgentTemplateDto, AgentStarterTemplateDto, CreateAgentFromTemplateRequest, McpToolSelection } from '../types';
 import { getToken } from './authService';
 
 export interface SaveAgentToolsPayload {
@@ -206,4 +206,12 @@ export const saveAgentOptionalTools = async (agentId: string, methodNames: strin
   if (!response.ok) {
     throw new Error(`Backend error: ${response.statusText}`);
   }
+};
+
+export const getStarterTemplates = async (): Promise<AgentStarterTemplateDto[]> => {
+  const res = await fetch(`${API_BASE_URL}/starter-templates`, {
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Failed to fetch starter templates');
+  return res.json();
 };

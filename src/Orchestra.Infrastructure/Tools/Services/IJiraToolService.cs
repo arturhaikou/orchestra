@@ -56,12 +56,14 @@ public interface IJiraToolService
         List<ContentBlock> contentBlocks);
 
     [ToolAction("create_epic", "Create a new Jira epic", DangerLevel.Moderate)]
-    [Description("Create a new Jira epic with multiple child stories")]
+    [Description("Create a new Jira epic with multiple child stories. Can be used to retry story creation for an existing epic by providing the epicKey parameter.")]
     Task<object> CreateEpicAsync(
         [Description("The workspace ID where the Jira integration is configured")] string workspaceId,
         [Description("The ID of the specific Jira integration instance to use. Required when the workspace has multiple Jira integrations configured.")] string integrationId,
         [Description("The title of the epic")] string epicTitle,
         [Description("The description of the epic in markdown format")] string epicDescription,
         [Description("List of user stories to create under the epic")] List<StoryRequest> stories,
-        [Description("The issue type name for stories (default: Story)")] string storyTypeName = "Story");
+        [Description("The issue type name for stories (default: Story)")] string storyTypeName = "Story",
+        [Description("The issue type name for the epic (default: Epic). Use this to retry with an alternative type if the default 'Epic' type is not available in the project.")] string epicType = "Epic",
+        [Description("Optional existing epic key. When provided, skips epic creation and creates stories under this existing epic. Use this to retry story creation after a partial failure.")] string? epicKey = null);
 }

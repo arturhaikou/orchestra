@@ -121,7 +121,7 @@ public class JiraCloudApiClient : IJiraApiClient
                 request,
                 cancellationToken: cancellationToken);
 
-            HandleCreateIssueErrors(response);
+            await HandleCreateIssueErrors(response);
 
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
             var createResponse = JsonSerializer.Deserialize<CreateIssueResponse>(
@@ -230,6 +230,53 @@ public class JiraCloudApiClient : IJiraApiClient
         }
     }
 
+    public async Task<List<IssueType>> GetProjectIssueTypesAsync(
+        string projectKey,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            _logger.LogDebug("Fetching issue types for project {ProjectKey} from Jira Cloud", projectKey);
+
+            var projectId = await GetProjectIdByKeyAsync(projectKey, cancellationToken);
+            if (projectId == null)
+            {
+                _logger.LogWarning("Project {ProjectKey} not found in Jira Cloud", projectKey);
+                return new List<IssueType>();
+            }
+
+            var response = await _httpClient.GetAsync(
+                $"/rest/api/3/issuetype/project?projectId={projectId}",
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning("No issue types found for project {ProjectKey} (ID: {ProjectId}) in Jira Cloud", projectKey, projectId);
+                return new List<IssueType>();
+            }
+
+            response.EnsureSuccessStatusCode();
+
+            var content = await response.Content.ReadAsStringAsync(cancellationToken);
+            var issueTypes = JsonSerializer.Deserialize<List<IssueType>>(
+                content,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            _logger.LogDebug(
+                "Retrieved {Count} issue types for project {ProjectKey}: {TypeNames}",
+                issueTypes?.Count ?? 0,
+                projectKey,
+                string.Join(", ", issueTypes?.Select(it => it.Name) ?? new List<string>()));
+
+            return issueTypes ?? new List<IssueType>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to get project issue types for {ProjectKey} from Jira Cloud", projectKey);
+            throw;
+        }
+    }
+
     public async Task<List<Project>> GetProjectsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -334,7 +381,7 @@ public class JiraCloudApiClient : IJiraApiClient
         }
     }
 
-    private void HandleCreateIssueErrors(HttpResponseMessage response)
+    private async Task HandleCreateIssueErrors(HttpResponseMessage response)
     {
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
@@ -350,8 +397,9 @@ public class JiraCloudApiClient : IJiraApiClient
 
         if (response.StatusCode == HttpStatusCode.BadRequest)
         {
-            _logger.LogError("Jira Cloud API validation error: {StatusCode}", response.StatusCode);
-            throw new ArgumentException("Jira validation failed");
+            var errorMessage = await ExtractJiraErrorMessage(response);
+            _logger.LogError("Jira Cloud API validation error: {ErrorMessage}", errorMessage);
+            throw new ArgumentException(errorMessage);
         }
 
         if ((int)response.StatusCode >= 500)
@@ -361,6 +409,35 @@ public class JiraCloudApiClient : IJiraApiClient
         }
 
         response.EnsureSuccessStatusCode();
+    }
+
+    private async Task<string> ExtractJiraErrorMessage(HttpResponseMessage response)
+    {
+        try
+        {
+            var content = await response.Content.ReadAsStringAsync();
+            var errorResponse = JsonSerializer.Deserialize<JiraErrorResponse>(
+                content,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (errorResponse?.ErrorMessages?.Count > 0)
+            {
+                return string.Join("; ", errorResponse.ErrorMessages);
+            }
+
+            if (errorResponse?.Errors?.Count > 0)
+            {
+                var errorDetails = string.Join("; ", errorResponse.Errors.Select(e => $"{e.Key}: {e.Value}"));
+                return errorDetails;
+            }
+
+            return "Jira validation failed (no details provided)";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to extract error details from Jira response");
+            return "Jira validation failed (unable to parse error details)";
+        }
     }
 
     public async Task<(byte[] Data, string MimeType)> GetAttachmentContentAsync(

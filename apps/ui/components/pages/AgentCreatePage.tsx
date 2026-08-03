@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Loader2, AlertTriangle, Plus, X, ArrowLeft } from 'lucide-react';
-import { Agent, Skill, SkillFolder, Tool } from '../../types';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { Loader2, AlertTriangle, Plus, X, ArrowLeft, Lightbulb } from 'lucide-react';
+import { Agent, Skill, SkillFolder, Tool, AgentStarterTemplateDto } from '../../types';
 import { createAgent, getAgents } from '../../services/agentService';
 import { getTools } from '../../services/toolService';
 import { fetchWorkspaceModels } from '../../services/workspaceService';
@@ -43,8 +43,16 @@ const REVIEW_ACTION_NAMES = ['review_pull_request', 'review_merge_request'];
 const AgentCreatePage: React.FC = () => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const starterTemplate = (location.state as any)?.starterTemplate as AgentStarterTemplateDto | undefined;
 
-  const [formState, setFormState] = useState<FormState>(initialFormState);
+  const [formState, setFormState] = useState<FormState>({
+    ...initialFormState,
+    name: starterTemplate?.name || '',
+    role: starterTemplate?.role || '',
+    capabilities: starterTemplate?.capabilities || [],
+    customInstructions: starterTemplate?.customInstructions || '',
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [availableTools, setAvailableTools] = useState<Tool[]>([]);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
@@ -62,6 +70,29 @@ const AgentCreatePage: React.FC = () => {
   const [isSkillsModalOpen, setIsSkillsModalOpen] = useState(false);
   const [availableSkillFolders, setAvailableSkillFolders] = useState<SkillFolder[]>([]);
   const [selectedSkillFolderIds, setSelectedSkillFolderIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!starterTemplate?.predefinedTools.length || !availableTools.length) return;
+
+    const toolActionIdsToAdd: string[] = [];
+    starterTemplate.predefinedTools.forEach(predefinedTool => {
+      availableTools.forEach(tool => {
+        if (predefinedTool.category && tool.category !== predefinedTool.category) return;
+        tool.actions?.forEach(action => {
+          if (action.name.toLowerCase() === predefinedTool.toolName.toLowerCase()) {
+            toolActionIdsToAdd.push(action.id);
+          }
+        });
+      });
+    });
+
+    if (toolActionIdsToAdd.length > 0) {
+      setFormState(prev => ({
+        ...prev,
+        toolActionIds: [...new Set([...prev.toolActionIds, ...toolActionIdsToAdd])],
+      }));
+    }
+  }, [starterTemplate, availableTools]);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -202,6 +233,13 @@ const AgentCreatePage: React.FC = () => {
         </div>
 
         <form onSubmit={handleSave} className="p-6 space-y-6">
+          {starterTemplate && (
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-3 text-sm text-amber-400 flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 shrink-0" />
+              Creating from template: <strong>{starterTemplate.name}</strong> — all fields are fully editable.
+            </div>
+          )}
+
           {submitError && (
             <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
               <AlertTriangle className="w-4 h-4 shrink-0" />

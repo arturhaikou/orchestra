@@ -126,7 +126,7 @@ public class JiraOnPremiseApiClient : IJiraApiClient
                 v2Request,
                 cancellationToken: cancellationToken);
 
-            HandleCreateIssueErrors(response);
+            await HandleCreateIssueErrors(response);
 
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
             var createResponse = JsonSerializer.Deserialize<CreateIssueResponse>(
@@ -237,6 +237,60 @@ public class JiraOnPremiseApiClient : IJiraApiClient
         }
     }
 
+    public async Task<List<IssueType>> GetProjectIssueTypesAsync(
+        string projectKey,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            _logger.LogDebug("Fetching issue types for project {ProjectKey} from Jira On-Premise", projectKey);
+
+            // v2 API: Use /rest/api/2/issue/createmeta to get issue types available for a project
+            var response = await _httpClient.GetAsync(
+                $"/rest/api/2/issue/createmeta?projectKeys={projectKey}&expand=projects.issuetypes",
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning("Project {ProjectKey} not found or has no issue types in Jira On-Premise", projectKey);
+                return new List<IssueType>();
+            }
+
+            EnsureSuccessOrThrowAuthError(response);
+
+            var content = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(content);
+
+            var issueTypes = new List<IssueType>();
+
+            // Parse the nested structure: { projects: [ { issuetypes: [...] } ] }
+            if (doc.RootElement.TryGetProperty("projects", out var projectsElement) &&
+                projectsElement.ValueKind == JsonValueKind.Array && projectsElement.GetArrayLength() > 0)
+            {
+                var projectObj = projectsElement[0];
+                if (projectObj.TryGetProperty("issuetypes", out var issueTypesElement))
+                {
+                    issueTypes = JsonSerializer.Deserialize<List<IssueType>>(
+                        issueTypesElement.GetRawText(),
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new List<IssueType>();
+                }
+            }
+
+            _logger.LogDebug(
+                "Retrieved {Count} issue types for project {ProjectKey}: {TypeNames}",
+                issueTypes.Count,
+                projectKey,
+                string.Join(", ", issueTypes.Select(it => it.Name)));
+
+            return issueTypes;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to get project issue types for {ProjectKey} from Jira On-Premise", projectKey);
+            throw;
+        }
+    }
+
     public async Task<List<Project>> GetProjectsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -336,15 +390,16 @@ public class JiraOnPremiseApiClient : IJiraApiClient
         }
     }
 
-    private void HandleCreateIssueErrors(HttpResponseMessage response)
+    private async Task HandleCreateIssueErrors(HttpResponseMessage response)
     {
         // Check for auth/redirect issues first
         EnsureSuccessOrThrowAuthError(response, forbiddenMessage: "You do not have permission to create issues in Jira.");
 
         if (response.StatusCode == HttpStatusCode.BadRequest)
         {
-            _logger.LogError("Jira On-Premise API validation error: {StatusCode}", response.StatusCode);
-            throw new ArgumentException("Jira validation failed");
+            var errorMessage = await ExtractJiraErrorMessage(response);
+            _logger.LogError("Jira On-Premise API validation error: {ErrorMessage}", errorMessage);
+            throw new ArgumentException(errorMessage);
         }
 
         if ((int)response.StatusCode >= 500)
@@ -354,6 +409,35 @@ public class JiraOnPremiseApiClient : IJiraApiClient
         }
 
         response.EnsureSuccessStatusCode();
+    }
+
+    private async Task<string> ExtractJiraErrorMessage(HttpResponseMessage response)
+    {
+        try
+        {
+            var content = await response.Content.ReadAsStringAsync();
+            var errorResponse = JsonSerializer.Deserialize<JiraErrorResponse>(
+                content,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (errorResponse?.ErrorMessages?.Count > 0)
+            {
+                return string.Join("; ", errorResponse.ErrorMessages);
+            }
+
+            if (errorResponse?.Errors?.Count > 0)
+            {
+                var errorDetails = string.Join("; ", errorResponse.Errors.Select(e => $"{e.Key}: {e.Value}"));
+                return errorDetails;
+            }
+
+            return "Jira validation failed (no details provided)";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to extract error details from Jira response");
+            return "Jira validation failed (unable to parse error details)";
+        }
     }
 
     /// <summary>

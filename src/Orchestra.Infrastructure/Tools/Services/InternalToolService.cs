@@ -337,7 +337,8 @@ public class InternalToolService : IInternalToolService
         string workspaceId,
         string ticketId,
         string? assignedAgentId = null,
-        string? assignedWorkflowId = null)
+        string? assignedWorkflowId = null,
+        string? description = null)
     {
         try
         {
@@ -385,7 +386,8 @@ public class InternalToolService : IInternalToolService
 
             // Validate at least one field is provided
             if (string.IsNullOrWhiteSpace(assignedAgentId) &&
-                string.IsNullOrWhiteSpace(assignedWorkflowId))
+                string.IsNullOrWhiteSpace(assignedWorkflowId) &&
+                string.IsNullOrWhiteSpace(description))
             {
                 _logger.LogWarning(
                     "UpdateTicketAsync called with no fields to update for ticket {TicketId}",
@@ -393,7 +395,7 @@ public class InternalToolService : IInternalToolService
                 return new
                 {
                     success = false,
-                    error = "At least one field must be provided for update: statusId, priorityId, assignedAgentId, or assignedWorkflowId",
+                    error = "At least one field must be provided for update: assignedAgentId, assignedWorkflowId, or description",
                     errorCode = "NO_FIELDS_TO_UPDATE"
                 };
             }
@@ -434,7 +436,7 @@ public class InternalToolService : IInternalToolService
                 PriorityId: null,
                 AssignedAgentId: agentGuid,
                 AssignedWorkflowId: workflowGuid,
-                Description: null);
+                Description: description);
 
             // Call ticket service to update ticket
             var ticketDto = await _ticketService.UpdateTicketAsync(ticketId, userGuid, request);

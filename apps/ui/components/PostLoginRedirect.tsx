@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { getWorkspaces } from '../services/workspaceService';
-import { logout } from '../services/authService';
 
-const PostLoginRedirect: React.FC = () => {
+interface PostLoginRedirectProps {
+  onLogout: () => void;
+}
+
+const PostLoginRedirect: React.FC<PostLoginRedirectProps> = ({ onLogout }) => {
   const [redirectTo, setRedirectTo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -20,15 +23,14 @@ const PostLoginRedirect: React.FC = () => {
         }
       } catch (error) {
         if (error instanceof Error && error.message === 'UNAUTHORIZED') {
-          logout();
-          setRedirectTo('/login');
+          onLogout();
         } else {
           setRedirectTo('/workspaces/new');
         }
       }
     };
     resolve();
-  }, []);
+  }, [onLogout]);
 
   if (redirectTo) {
     return <Navigate to={redirectTo} replace />;

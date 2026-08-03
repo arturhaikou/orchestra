@@ -5,6 +5,7 @@ using Orchestra.Application.Auth.DTOs;
 using Orchestra.Application.Common.Exceptions;
 using Orchestra.Application.Workflows.DTOs;
 using Orchestra.Application.Workflows.Interfaces;
+using Orchestra.Application.Workflows.StarterTemplates;
 
 namespace Orchestra.ApiService.Controllers;
 
@@ -15,15 +16,18 @@ public class WorkflowDefinitionsController : ControllerBase
 {
     private readonly IWorkflowDefinitionService _workflowDefinitionService;
     private readonly IWorkflowSystemToolRegistry _systemToolRegistry;
+    private readonly IWorkflowStarterTemplateRegistry _starterTemplateRegistry;
     private readonly ILogger<WorkflowDefinitionsController> _logger;
 
     public WorkflowDefinitionsController(
         IWorkflowDefinitionService workflowDefinitionService,
         IWorkflowSystemToolRegistry systemToolRegistry,
+        IWorkflowStarterTemplateRegistry starterTemplateRegistry,
         ILogger<WorkflowDefinitionsController> logger)
     {
         _workflowDefinitionService = workflowDefinitionService;
         _systemToolRegistry = systemToolRegistry;
+        _starterTemplateRegistry = starterTemplateRegistry;
         _logger = logger;
     }
 
@@ -43,6 +47,31 @@ public class WorkflowDefinitionsController : ControllerBase
     public IActionResult GetSystemTools()
     {
         return Ok(_systemToolRegistry.AvailableTools);
+    }
+
+    [AllowAnonymous]
+    [HttpGet("starter-templates")]
+    [ProducesResponseType(typeof(List<WorkflowStarterTemplateDto>), 200)]
+    public IActionResult GetStarterTemplates()
+    {
+        var templates = _starterTemplateRegistry.GetAll()
+            .Select(t => new WorkflowStarterTemplateDto(
+                t.Id,
+                t.Name,
+                t.Description,
+                t.UsageGuide,
+                t.Steps.Select(s => new WorkflowStarterTemplateStepDto(
+                    s.Order,
+                    s.Label,
+                    s.Description,
+                    s.AgentRequirementType,
+                    s.AgentRequirementId,
+                    s.AgentRequirementName,
+                    s.PassPreviousOutput
+                )).ToList()
+            ))
+            .ToList();
+        return Ok(templates);
     }
 
     [HttpGet]

@@ -1,20 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Xunit;
 using Orchestra.Application.Common.Interfaces;
+using Orchestra.Application.Common.Exceptions;
 using Orchestra.Domain.Entities;
 using Orchestra.Domain.Enums;
 using Orchestra.Domain.Interfaces;
 using Orchestra.Infrastructure.Integrations.Providers.Jira;
 using Orchestra.Infrastructure.Tools.Attributes;
 using Orchestra.Infrastructure.Tools.Models;
+using Orchestra.Infrastructure.Tools.Models.Jira;
 using Orchestra.Infrastructure.Tools.Services;
 using Orchestra.Tests.Shared.Builders;
 using Orchestra.Tests.Shared.Fixtures;
@@ -310,6 +317,211 @@ _testWorkspaceId.ToString(), string.Empty, "PROJ-1", [new Orchestra.Infrastructu
 
     #endregion
 
+    #region CreateEpicAsync Tests
+
+    [Fact]
+    public void IJiraToolService_HasToolActionAttribute_ForCreateEpic_WithModerateDangerLevel()
+    {
+        var method = typeof(IJiraToolService).GetMethod("CreateEpicAsync");
+        var attr = method?.GetCustomAttribute<ToolActionAttribute>();
+
+        Assert.NotNull(attr);
+        Assert.Equal("create_epic", attr!.Name);
+        Assert.Equal(DangerLevel.Moderate, attr.DangerLevel);
+        Assert.NotEmpty(attr.Description);
+        Assert.Contains("epic", attr.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CreateEpicAsync_ReturnsError_WhenIntegrationNotFound()
+    {
+        // Arrange
+        _integrationResolver
+            .ResolveAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<ProviderType>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new IntegrationNotFoundException(Guid.NewGuid()));
+
+        // Act
+        var result = await _sut.CreateEpicAsync(
+            _testWorkspaceId.ToString(),
+            Guid.NewGuid().ToString(),
+            "Epic Title",
+            "Epic description",
+            new List<StoryRequest> { new("Story 1", "Description") });
+
+        // Assert
+        var resultDict = SerializeToDict(result);
+        Assert.False(GetBooleanValue(resultDict["success"]));
+        Assert.Equal("INTEGRATION_NOT_FOUND", resultDict["errorCode"].ToString());
+    }
+
+    [Fact]
+    public void IJiraToolService_CreateEpicAsync_HasOptionalEpicKeyParameter()
+    {
+        // Arrange & Act
+        var method = typeof(IJiraToolService).GetMethod("CreateEpicAsync");
+        var parameters = method?.GetParameters();
+
+        // Assert — verify epicKey parameter exists and is optional
+        var epicKeyParamInfo = parameters?.FirstOrDefault(p => p.Name == "epicKey");
+        Assert.NotNull(epicKeyParamInfo);
+        Assert.True(epicKeyParamInfo!.IsOptional, "epicKey should be optional");
+    }
+
+    [Fact]
+    public async Task CreateEpicAsync_ReturnsJiraMessageAndAvailableTypes_WhenIssueTypeIsUnavailable()
+    {
+        // Arrange
+        var handler = new StubJiraHttpMessageHandler(request =>
+        {
+            if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/rest/api/3/project/PROJ")
+            {
+                return CreateJsonResponse("{\"id\":\"10000\"}");
+            }
+
+            if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/rest/api/3/projects/PROJ/issueTypes")
+            {
+                return CreateJsonResponse("[{\"id\":\"1001\",\"name\":\"Story\"},{\"id\":\"1002\",\"name\":\"Task\"}]");
+            }
+
+            return CreateJsonResponse("{\"message\":\"unexpected request\"}", HttpStatusCode.BadRequest);
+        });
+
+        var sut = CreateService(handler, _integrationResolver, _contentConverter);
+        var integration = Integration.Create(
+            _testWorkspaceId,
+            "Test Jira",
+            [IntegrationType.TRACKER],
+            ProviderType.JIRA,
+            "https://example.atlassian.net",
+            "user",
+            "encrypted-key",
+            "project = PROJ");
+
+        _integrationResolver.ResolveAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<ProviderType>(),
+                Arg.Any<CancellationToken>())
+            .Returns(integration);
+
+        _contentConverter.ConvertMarkdownToDescriptionAsync(
+                Arg.Any<string>(),
+                Arg.Any<JiraType>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object>(new { type = "doc", content = Array.Empty<object>() }));
+
+        // Act
+        var result = await sut.CreateEpicAsync(
+            _testWorkspaceId.ToString(),
+            Guid.NewGuid().ToString(),
+            "Epic title",
+            "Epic description",
+            [new StoryRequest("Story 1", "Story description")],
+            storyTypeName: "Bug",
+            epicType: "Epic");
+
+        // Assert
+        var resultDict = SerializeToDict(result);
+        Assert.False(GetBooleanValue(resultDict["success"]));
+        Assert.Equal("Bug", resultDict["requestedIssueType"].ToString());
+        Assert.Equal("JIRA_VALIDATION_ERROR", resultDict["errorCode"].ToString());
+        Assert.Contains("Issue type 'Bug' is not available in project 'PROJ'", resultDict["jiraMessage"].ToString());
+
+        var availableIssueTypes = ((JsonElement)resultDict["availableIssueTypes"]).EnumerateArray()
+            .Select(element => element.GetString())
+            .Where(value => value != null)
+            .Select(value => value!)
+            .ToList();
+
+        Assert.Contains("Story", availableIssueTypes);
+        Assert.Contains("Task", availableIssueTypes);
+    }
+
+    [Fact]
+    public async Task CreateEpicAsync_ReturnsJiraContext_WhenStoryCreationPartiallyFails()
+    {
+        // Arrange
+        var issueCreateCallCount = 0;
+        var handler = new StubJiraHttpMessageHandler(request =>
+        {
+            if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/rest/api/3/project/PROJ")
+            {
+                return CreateJsonResponse("{\"id\":\"10000\"}");
+            }
+
+            if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/rest/api/3/projects/PROJ/issueTypes")
+            {
+                return CreateJsonResponse("[{\"id\":\"1001\",\"name\":\"Story\"},{\"id\":\"1002\",\"name\":\"Epic\"}]");
+            }
+
+            if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/rest/api/3/issue")
+            {
+                issueCreateCallCount++;
+                if (issueCreateCallCount == 1)
+                {
+                    return CreateJsonResponse("{\"key\":\"SDD-19\"}");
+                }
+
+                return CreateJsonResponse(
+                    "{\"errorMessages\":[\"Issue type 'Story' is not available in project 'PROJ'. Available types: Story, Task.\"]}",
+                    HttpStatusCode.BadRequest);
+            }
+
+            return CreateJsonResponse("{\"message\":\"unexpected request\"}", HttpStatusCode.BadRequest);
+        });
+
+        var sut = CreateService(handler, _integrationResolver, _contentConverter);
+        var integration = Integration.Create(
+            _testWorkspaceId,
+            "Test Jira",
+            [IntegrationType.TRACKER],
+            ProviderType.JIRA,
+            "https://example.atlassian.net",
+            "user",
+            "encrypted-key",
+            "project = PROJ");
+
+        _integrationResolver.ResolveAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<ProviderType>(),
+                Arg.Any<CancellationToken>())
+            .Returns(integration);
+
+        _contentConverter.ConvertMarkdownToDescriptionAsync(
+                Arg.Any<string>(),
+                Arg.Any<JiraType>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object>(new { type = "doc", content = Array.Empty<object>() }));
+
+        // Act
+        var result = await sut.CreateEpicAsync(
+            _testWorkspaceId.ToString(),
+            Guid.NewGuid().ToString(),
+            "Epic title",
+            "Epic description",
+            [new StoryRequest("Story 1", "Story description")],
+            storyTypeName: "Story",
+            epicType: "Epic");
+
+        // Assert
+        var resultDict = SerializeToDict(result);
+        Assert.False(GetBooleanValue(resultDict["success"]));
+        Assert.Equal("Story", resultDict["requestedIssueType"].ToString());
+        Assert.Contains("Issue type 'Story' is not available in project 'PROJ'", resultDict["jiraMessage"].ToString());
+
+        var availableIssueTypes = ((JsonElement)resultDict["availableIssueTypes"]).EnumerateArray()
+            .Select(element => element.GetString())
+            .Where(value => value != null)
+            .Select(value => value!)
+            .ToList();
+
+        Assert.Contains("Story", availableIssueTypes);
+        Assert.Contains("Task", availableIssueTypes);
+    }
+
+    #endregion
+
     // ── Helper ──────────────────────────────────────────────────────────────────
 
     private static Dictionary<string, object> SerializeToDict(object result)
@@ -327,5 +539,44 @@ _testWorkspaceId.ToString(), string.Empty, "PROJ-1", [new Orchestra.Infrastructu
             return je.GetBoolean();
 
         return Convert.ToBoolean(value);
+    }
+
+    private JiraToolService CreateService(HttpMessageHandler handler, IIntegrationResolver integrationResolver, IJiraTextContentConverter contentConverter)
+    {
+        var httpClientFactory = Substitute.For<IHttpClientFactory>();
+        var httpClient = new HttpClient(handler);
+        httpClientFactory.CreateClient(Arg.Any<string>()).Returns(httpClient);
+
+        var credentialService = Substitute.For<ICredentialEncryptionService>();
+        credentialService.Decrypt(Arg.Any<string>()).Returns("test-token");
+
+        var loggerFactory = Substitute.For<ILoggerFactory>();
+        var apiClientFactory = new JiraApiClientFactory(httpClientFactory, credentialService, loggerFactory);
+        var richContentBuilder = Substitute.For<IJiraRichContentBuilder>();
+
+        return new JiraToolService(apiClientFactory, integrationResolver, Logger, contentConverter, richContentBuilder);
+    }
+
+    private static HttpResponseMessage CreateJsonResponse(string content, HttpStatusCode statusCode = HttpStatusCode.OK)
+    {
+        return new HttpResponseMessage(statusCode)
+        {
+            Content = new StringContent(content, Encoding.UTF8, "application/json")
+        };
+    }
+
+    private sealed class StubJiraHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
+
+        public StubJiraHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler)
+        {
+            _handler = handler;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_handler(request));
+        }
     }
 }

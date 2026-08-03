@@ -393,10 +393,6 @@ const TicketList: React.FC<TicketListProps> = () => {
       setToastError('Description cannot be empty.');
       return;
     }
-    if (trimmedDescription.length > 5000) {
-      setToastError('Description cannot exceed 5,000 characters.');
-      return;
-    }
     setIsSavingDescription(true);
     try {
       const updates = { description: trimmedDescription };
@@ -895,11 +891,11 @@ const TicketList: React.FC<TicketListProps> = () => {
                     />
                     <div className="flex items-center justify-between">
                       <span className={`text-xs font-mono ${
-                        descriptionValue.length > 5000 ? 'text-red-500' : 
-                        descriptionValue.length > 4500 ? 'text-amber-500' : 
+                        descriptionValue.length > 10000 ? 'text-red-500' :
+                        descriptionValue.length > 9000 ? 'text-amber-500' :
                         'text-textMuted'
                       }`}>
-                        {descriptionValue.length} / 5,000 characters
+                        {descriptionValue.length} / 10,000 characters
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -911,7 +907,7 @@ const TicketList: React.FC<TicketListProps> = () => {
                         </button>
                         <button
                           onClick={handleSaveDescription}
-                          disabled={isSavingDescription || !descriptionValue.trim() || descriptionValue.length > 5000}
+                          disabled={isSavingDescription || !descriptionValue.trim() || descriptionValue.length > 10000}
                           className="px-3 py-1.5 text-sm font-medium bg-primary text-white rounded-md hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
                         >
                           {isSavingDescription ? (

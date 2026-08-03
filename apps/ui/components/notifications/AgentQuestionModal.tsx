@@ -3,6 +3,7 @@ import { X, Loader2, AlertTriangle } from 'lucide-react';
 import { AgentQuestion } from '../../types';
 import { submitAnswers } from '../../services/agentQuestionService';
 import { useModalAction } from '../../hooks/useModalAction';
+import { renderMarkdown } from '../../utils/markdownRenderer';
 
 type AnswerValue = string | string[];
 
@@ -27,14 +28,21 @@ const AgentQuestionModal: React.FC<Props> = ({ question, onClose, onAnswered }) 
 
   const handleAnswer = async () => {
     const finalAnswers = { ...answers };
-    for (const [qIndex, text] of Object.entries(customTexts)) {
-      if (text.trim()) {
-        const answerKey = qIndex.includes('_custom') ? qIndex.replace('_custom', '') : qIndex;
-        if (!finalAnswers[answerKey]) {
-          finalAnswers[answerKey] = text;
-        }
+    question.questions.forEach((item, idx) => {
+      const answerKey = `q${idx}`;
+      const customText = customTexts[`${answerKey}_custom`]?.trim();
+      if (!customText) return;
+
+      if (item.type === 'Radio' && finalAnswers[answerKey] === '__custom__') {
+        finalAnswers[answerKey] = customText;
       }
-    }
+
+      if (item.type === 'Checkbox' && Array.isArray(finalAnswers[answerKey])) {
+        finalAnswers[answerKey] = finalAnswers[answerKey].map(value =>
+          value === '__custom__' ? customText : value
+        );
+      }
+    });
     await submitAnswers(question.id, finalAnswers);
   };
 
@@ -55,7 +63,15 @@ const AgentQuestionModal: React.FC<Props> = ({ question, onClose, onAnswered }) 
 
   const isAnswered = question.questions.every((q, idx) => {
     const answer = answers[`q${idx}`];
-    if (q.type === 'Checkbox') return Array.isArray(answer) && answer.length > 0;
+    const customText = customTexts[`q${idx}_custom`]?.trim();
+
+    if (q.type === 'Checkbox') {
+      return Array.isArray(answer)
+        && answer.length > 0
+        && (!answer.includes('__custom__') || !!customText);
+    }
+
+    if (answer === '__custom__') return !!customText;
     return !!answer;
   });
 
@@ -114,11 +130,17 @@ const AgentQuestionModal: React.FC<Props> = ({ question, onClose, onAnswered }) 
           {question.questions.map((item, idx) => (
             <div key={idx} className="space-y-2">
               <label className="text-sm font-medium text-text">
-                {item.question}
+                <div
+                  className="prose prose-sm dark:prose-invert max-w-none"
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(item.question) }}
+                />
                 <span className="text-red-400">*</span>
               </label>
               {item.hint && (
-                <p className="text-xs text-textMuted italic">{item.hint}</p>
+                <div
+                  className="prose prose-sm dark:prose-invert max-w-none text-xs text-textMuted italic"
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(item.hint) }}
+                />
               )}
 
               {item.type === 'Text' && (

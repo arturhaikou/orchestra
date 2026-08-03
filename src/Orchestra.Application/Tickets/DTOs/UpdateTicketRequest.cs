@@ -13,5 +13,5 @@ public record UpdateTicketRequest(
     Guid? PriorityId,         // Only for internal tickets
     Guid? AssignedAgentId,    // For both internal and external
     Guid? AssignedWorkflowId, // For both internal and external
-    [MaxLength(5000)] string? Description  // Only for internal tickets
+    [MaxLength(10000)] string? Description  // Only for internal tickets
 );

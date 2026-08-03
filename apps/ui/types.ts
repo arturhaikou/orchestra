@@ -913,3 +913,47 @@ export type McpToolFetchState =
   | { status: 'empty' }
   | { status: 'error'; message: string }
   | { status: 'auth_failed' };
+
+export interface AgentStarterTemplateDto {
+  id: string;
+  name: string;
+  role: string;
+  description: string;
+  capabilities: string[];
+  customInstructions: string;
+  usageGuide: string;
+  isCliAgent: boolean;
+  suggestedToolLabels: string[];
+  suggestedSubAgentDescriptions: string[];
+  suggestedSkillDescriptions: string[];
+  predefinedTools: Array<{ toolName: string; category?: string }>;
+}
+
+export interface WorkflowStarterTemplateStepDto {
+  order: number;
+  label: string;
+  description: string;
+  agentRequirementType: 'StarterTemplate' | 'BuiltIn';
+  agentRequirementId: string;
+  agentRequirementName: string;
+  passPreviousOutput: boolean;
+}
+
+export interface WorkflowStarterTemplateDto {
+  id: string;
+  name: string;
+  description: string;
+  usageGuide: string;
+  steps: WorkflowStarterTemplateStepDto[];
+}
+
+export interface PendingWorkflowTemplate {
+  name: string;
+  description: string;
+  steps: Array<{
+    agentId: string;
+    agentName: string;
+    agentRole: string;
+    passPreviousOutput: boolean;
+  }>;
+}

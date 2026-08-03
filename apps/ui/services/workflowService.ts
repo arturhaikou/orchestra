@@ -1,5 +1,5 @@
 
-import { WorkflowDefinition, WorkflowExecution } from '../types';
+import { WorkflowDefinition, WorkflowExecution, WorkflowStarterTemplateDto } from '../types';
 import { getToken } from './authService';
 
 const DEFINITIONS_URL = `${import.meta.env.VITE_API_URL}/v1/workflow-definitions`;
@@ -78,6 +78,13 @@ export const getWorkflowSystemTools = async (): Promise<string[]> => {
     headers: getAuthHeaders()
   });
   return handleResponse<string[]>(response);
+};
+
+export const getWorkflowStarterTemplates = async (): Promise<WorkflowStarterTemplateDto[]> => {
+  const response = await fetch(`${DEFINITIONS_URL}/starter-templates`, {
+    headers: getAuthHeaders()
+  });
+  return handleResponse<WorkflowStarterTemplateDto[]>(response);
 };
 
 export const deleteWorkflowDefinition = async (id: string): Promise<void> => {

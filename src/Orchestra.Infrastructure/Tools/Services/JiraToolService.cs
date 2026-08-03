@@ -75,9 +75,14 @@ public class JiraToolService : IJiraToolService
 
             // Step 4: Get project ID from filter query or throw
             var resolvedProjectId = await GetProjectIdAsync(apiClient, integration);
+            
+            // Step 4b: Extract project key from filter query for issue type resolution
+            var projectKey = ExtractProjectKeyFromFilterQuery(integration.FilterQuery);
 
-            // Step 5: Resolve issue type name to ID
-            var issueTypeId = await GetIssueTypeIdAsync(apiClient, issueTypeName);
+            // Step 5: Resolve issue type name to ID (project-scoped for cross-template reliability)
+            var issueTypeId = projectKey != null
+                ? await GetProjectIssueTypeIdAsync(apiClient, projectKey, issueTypeName)
+                : await GetIssueTypeIdAsync(apiClient, issueTypeName);
 
             // Step 6: Create the issue
             var issueKey = await CreateSingleIssueAsync(
@@ -642,16 +647,17 @@ public class JiraToolService : IJiraToolService
 
             // Convert description from JiraTicket format to markdown
             JsonElement? descriptionElement = null;
-            if (jiraTicket.Fields?.Description != null)
+            var rawDescription = (object?)jiraTicket.Fields?.Description;
+            if (rawDescription != null)
             {
-                if (jiraTicket.Fields.Description is JsonElement je)
+                if (rawDescription is JsonElement je)
                 {
                     descriptionElement = je;
                 }
                 else
                 {
                     // Serialize the object to JsonElement for conversion
-                    var json = JsonSerializer.Serialize(jiraTicket.Fields.Description);
+                    var json = JsonSerializer.Serialize(rawDescription);
                     descriptionElement = JsonSerializer.Deserialize<JsonElement>(json);
                 }
             }
@@ -807,15 +813,24 @@ public class JiraToolService : IJiraToolService
         string epicTitle,
         string epicDescription,
         List<StoryRequest> stories,
-        string storyTypeName = "Story")
+        string storyTypeName = "Story",
+        string epicType = "Epic",
+        string? epicKey = null)
     {
+        var requestedIssueType = string.Empty;
+        string? projectKey = null;
+        IJiraApiClient? apiClient = null;
+
         try
         {
+            var epicAlreadyExists = !string.IsNullOrWhiteSpace(epicKey);
+            
             _logger.LogInformation(
-                "Creating JIRA epic '{EpicTitle}' with {StoryCount} stories in workspace {WorkspaceId}",
+                "Creating JIRA epic '{EpicTitle}' with {StoryCount} stories in workspace {WorkspaceId} (epicKey provided: {EpicKeyProvided})",
                 epicTitle,
                 stories.Count,
-                workspaceId);
+                workspaceId,
+                epicAlreadyExists);
 
             if (!Guid.TryParse(workspaceId, out var workspaceGuid))
             {
@@ -831,17 +846,86 @@ public class JiraToolService : IJiraToolService
             var integration = await _integrationResolver.ResolveAsync(workspaceGuid, integrationId, ProviderType.JIRA);
 
             // Step 2: Create API client
-            var apiClient = _apiClientFactory.CreateClient(integration);
+            apiClient = _apiClientFactory.CreateClient(integration);
 
             // Step 3: Get project ID from filter query or throw
             var resolvedProjectId = await GetProjectIdAsync(apiClient, integration);
 
-            // Step 4: Resolve issue type IDs
-            var epicTypeId = await GetIssueTypeIdAsync(apiClient, "Epic");
-            var storyTypeId = await GetIssueTypeIdAsync(apiClient, storyTypeName);
+            // Step 3b: Extract project key from filter query for issue type resolution
+            projectKey = ExtractProjectKeyFromFilterQuery(integration.FilterQuery);
 
-            // Step 5: Create the epic issue
-            var epicKey = await CreateSingleIssueAsync(
+            // Step 4: Resolve issue type IDs (project-scoped for cross-template reliability)
+            requestedIssueType = storyTypeName;
+            var storyTypeId = projectKey != null
+                ? await GetProjectIssueTypeIdAsync(apiClient, projectKey, storyTypeName)
+                : await GetIssueTypeIdAsync(apiClient, storyTypeName);
+
+            // If epicKey is provided, skip epic creation and proceed directly to story creation
+            if (epicAlreadyExists)
+            {
+                _logger.LogInformation(
+                    "Using existing epic {EpicKey} in workspace {WorkspaceId}, creating {StoryCount} stories",
+                    epicKey,
+                    workspaceId,
+                    stories.Count);
+
+                var epicUrl = $"{integration.Url.TrimEnd('/')}/browse/{epicKey}";
+                var existingEpicStoryCreationResult = await CreateStoriesUnderEpicAsync(
+                    apiClient,
+                    integration,
+                    resolvedProjectId,
+                    epicKey,
+                    stories,
+                    storyTypeId,
+                    workspaceId);
+
+                var availableStoryTypes = new List<string>();
+                if (projectKey != null)
+                {
+                    try
+                    {
+                        var projectTypes = await apiClient.GetProjectIssueTypesAsync(projectKey);
+                        availableStoryTypes = projectTypes.Select(it => it.Name).ToList();
+                        _logger.LogDebug(
+                            "Fetched {Count} available issue types for project {ProjectKey} in existing epic response",
+                            availableStoryTypes.Count,
+                            projectKey);
+                    }
+                    catch (Exception typesFetchEx)
+                    {
+                        _logger.LogWarning(typesFetchEx,
+                            "Failed to fetch available issue types for project {ProjectKey} in existing epic response",
+                            projectKey);
+                    }
+                }
+
+                var message = existingEpicStoryCreationResult.CreatedStoryKeys.Count == stories.Count
+                    ? $"Successfully created {existingEpicStoryCreationResult.CreatedStoryKeys.Count} stories under existing epic {epicKey}"
+                    : $"Created {existingEpicStoryCreationResult.CreatedStoryKeys.Count} out of {stories.Count} stories under epic {epicKey} (some failed)";
+
+                return new
+                {
+                    success = existingEpicStoryCreationResult.CreatedStoryKeys.Count > 0,
+                    epicKey = epicKey,
+                    epicId = epicKey,
+                    epicUrl = epicUrl,
+                    epicAlreadyExists = true,
+                    storiesCreated = existingEpicStoryCreationResult.CreatedStoryKeys.Count,
+                    storyKeys = existingEpicStoryCreationResult.CreatedStoryKeys,
+                    message = message,
+                    jiraMessage = string.Join(" | ", existingEpicStoryCreationResult.ErrorMessages.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim())),
+                    availableIssueTypes = availableStoryTypes,
+                    requestedIssueType = string.IsNullOrWhiteSpace(storyTypeName) ? null : storyTypeName
+                };
+            }
+
+            // Step 5: Create the epic issue (only when epicKey not provided)
+            requestedIssueType = epicType;
+            var epicTypeId = projectKey != null
+                ? await GetProjectIssueTypeIdAsync(apiClient, projectKey, epicType)
+                : await GetIssueTypeIdAsync(apiClient, epicType);
+
+            var newEpicKey = await CreateSingleIssueAsync(
                 apiClient,
                 integration,
                 resolvedProjectId,
@@ -849,67 +933,67 @@ public class JiraToolService : IJiraToolService
                 epicDescription,
                 epicTypeId);
 
-            var epicUrl = $"{integration.Url.TrimEnd('/')}/browse/{epicKey}";
+            var newEpicUrl = $"{integration.Url.TrimEnd('/')}/browse/{newEpicKey}";
 
             _logger.LogInformation(
                 "Successfully created epic {EpicKey} in workspace {WorkspaceId}, now creating {StoryCount} stories",
-                epicKey,
+                newEpicKey,
                 workspaceId,
                 stories.Count);
 
             // Step 6: Create stories under the epic
-            var createdStoryKeys = new List<string>();
-            foreach (var story in stories)
+            var storyCreationResult = await CreateStoriesUnderEpicAsync(
+                apiClient,
+                integration,
+                resolvedProjectId,
+                newEpicKey,
+                stories,
+                storyTypeId,
+                workspaceId);
+
+            // Step 7: Build success response
+            var successMessage = storyCreationResult.CreatedStoryKeys.Count == stories.Count
+                ? $"Successfully created epic {newEpicKey} with {storyCreationResult.CreatedStoryKeys.Count} stories"
+                : $"Created epic {newEpicKey} with {storyCreationResult.CreatedStoryKeys.Count} out of {stories.Count} stories (some failed)";
+
+            var availableStoryTypesForResponse = new List<string>();
+            if (projectKey != null)
             {
                 try
                 {
-                    var storyKey = await CreateSingleIssueAsync(
-                        apiClient,
-                        integration,
-                        resolvedProjectId,
-                        story.Title,
-                        story.Description,
-                        storyTypeId,
-                        parentKey: epicKey);
-
-                    createdStoryKeys.Add(storyKey);
-                    _logger.LogInformation(
-                        "Successfully created story {StoryKey} under epic {EpicKey} in workspace {WorkspaceId}",
-                        storyKey,
-                        epicKey,
-                        workspaceId);
+                    var projectTypes = await apiClient.GetProjectIssueTypesAsync(projectKey);
+                    availableStoryTypesForResponse = projectTypes.Select(it => it.Name).ToList();
+                    _logger.LogDebug(
+                        "Fetched {Count} available issue types for project {ProjectKey} in story creation response",
+                        availableStoryTypesForResponse.Count,
+                        projectKey);
                 }
-                catch (Exception ex)
+                catch (Exception typesFetchEx)
                 {
-                    _logger.LogError(ex,
-                        "Failed to create story '{StoryTitle}' under epic {EpicKey} in workspace {WorkspaceId}: {ErrorMessage}",
-                        story.Title,
-                        epicKey,
-                        workspaceId,
-                        ex.Message);
-                    // Continue with remaining stories (partial success allowed)
+                    _logger.LogWarning(typesFetchEx,
+                        "Failed to fetch available issue types for project {ProjectKey} in story creation response",
+                        projectKey);
                 }
             }
-
-            // Step 7: Build success response
-            var message = createdStoryKeys.Count == stories.Count
-                ? $"Successfully created epic {epicKey} with {createdStoryKeys.Count} stories"
-                : $"Created epic {epicKey} with {createdStoryKeys.Count} out of {stories.Count} stories (some failed)";
 
             _logger.LogInformation(
                 "Epic creation completed for workspace {WorkspaceId}: {Message}",
                 workspaceId,
-                message);
+                successMessage);
 
             return new
             {
-                success = true,
-                epicKey = epicKey,
-                epicId = epicKey,
-                epicUrl = epicUrl,
-                storiesCreated = createdStoryKeys.Count,
-                storyKeys = createdStoryKeys,
-                message = message
+                success = storyCreationResult.CreatedStoryKeys.Count == stories.Count,
+                epicKey = newEpicKey,
+                epicId = newEpicKey,
+                epicUrl = newEpicUrl,
+                epicAlreadyExists = false,
+                storiesCreated = storyCreationResult.CreatedStoryKeys.Count,
+                storyKeys = storyCreationResult.CreatedStoryKeys,
+                message = successMessage,
+                jiraMessage = string.Join(" | ", storyCreationResult.ErrorMessages.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim())),
+                availableIssueTypes = availableStoryTypesForResponse,
+                requestedIssueType = string.IsNullOrWhiteSpace(storyTypeName) ? null : storyTypeName
             };
         }
         catch (IntegrationNotFoundException ex)
@@ -932,7 +1016,7 @@ public class JiraToolService : IJiraToolService
                 workspaceId,
                 ex.Message);
 
-            return new
+            var errorResponse = new
             {
                 success = false,
                 error = ex.Message,
@@ -944,20 +1028,52 @@ public class JiraToolService : IJiraToolService
                            ex.Message.Contains("not a Jira integration") ? "INTEGRATION_WRONG_PROVIDER" :
                            "INVALID_OPERATION"
             };
+
+            return errorResponse;
         }
         catch (ArgumentException ex)
         {
             _logger.LogError(ex,
-                "Invalid argument creating epic in workspace {WorkspaceId}: {ErrorMessage}",
+                "Invalid argument creating epic in workspace {WorkspaceId} (requested type: {RequestedIssueType}): {ErrorMessage}",
                 workspaceId,
+                requestedIssueType,
                 ex.Message);
 
-            return new
+            var availableIssueTypes = new List<string>();
+            if (projectKey != null)
+            {
+                try
+                {
+                    var projectTypes = await apiClient.GetProjectIssueTypesAsync(projectKey);
+                    availableIssueTypes = projectTypes.Select(it => it.Name).ToList();
+                    _logger.LogDebug(
+                        "Fetched {Count} available issue types for project {ProjectKey} in error response",
+                        availableIssueTypes.Count,
+                        projectKey);
+                }
+                catch (Exception typesFetchEx)
+                {
+                    _logger.LogWarning(typesFetchEx,
+                        "Failed to fetch available issue types for project {ProjectKey} in error response",
+                        projectKey);
+                }
+            }
+
+            var isValidationError = ex.Message.Contains("validation", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("not available", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("available types", StringComparison.OrdinalIgnoreCase);
+
+            var errorResponse = new
             {
                 success = false,
                 error = ex.Message,
-                errorCode = ex.Message.Contains("validation") ? "JIRA_VALIDATION_ERROR" : "INVALID_ARGUMENT"
+                errorCode = isValidationError ? "JIRA_VALIDATION_ERROR" : "INVALID_ARGUMENT",
+                jiraMessage = ex.Message,
+                requestedIssueType = string.IsNullOrWhiteSpace(requestedIssueType) ? null : requestedIssueType,
+                availableIssueTypes = availableIssueTypes
             };
+
+            return errorResponse;
         }
         catch (JsonException ex)
         {
@@ -1240,6 +1356,91 @@ public class JiraToolService : IJiraToolService
         }
     }
 
+    private async Task<string> GetProjectIssueTypeIdAsync(
+        IJiraApiClient apiClient,
+        string projectKey,
+        string issueTypeName,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            _logger.LogDebug(
+                "Fetching issue type ID for '{IssueTypeName}' in project {ProjectKey}",
+                issueTypeName,
+                projectKey);
+
+            // First try to get project-specific issue types (respects workflow and template)
+            var projectIssueTypes = await apiClient.GetProjectIssueTypesAsync(projectKey, cancellationToken);
+
+            if (projectIssueTypes != null && projectIssueTypes.Count > 0)
+            {
+                var issueType = projectIssueTypes.FirstOrDefault(it =>
+                    string.Equals(it.Name, issueTypeName, StringComparison.OrdinalIgnoreCase));
+
+                if (issueType != null)
+                {
+                    _logger.LogDebug(
+                        "Resolved issue type '{IssueTypeName}' to ID {IssueTypeId} for project {ProjectKey}",
+                        issueTypeName,
+                        issueType.Id,
+                        projectKey);
+                    return issueType.Id;
+                }
+
+                // Issue type not available for this project's workflow
+                _logger.LogError(
+                    "Issue type '{IssueTypeName}' not available in project {ProjectKey}. Available types: {AvailableTypes}",
+                    issueTypeName,
+                    projectKey,
+                    string.Join(", ", projectIssueTypes.Select(it => it.Name)));
+
+                throw new ArgumentException(
+                    $"Issue type '{issueTypeName}' is not available in project '{projectKey}'. " +
+                    $"This might be due to the project's workflow or template configuration. " +
+                    $"Available types: {string.Join(", ", projectIssueTypes.Select(it => it.Name))}");
+            }
+
+            _logger.LogWarning(
+                "Could not retrieve project-specific issue types for {ProjectKey}, falling back to global issue types",
+                projectKey);
+
+            // Fallback to global issue types if project-specific fetch failed/returned empty
+            var globalIssueTypes = await apiClient.GetIssueTypesAsync(cancellationToken);
+            var globalType = globalIssueTypes?.FirstOrDefault(it =>
+                string.Equals(it.Name, issueTypeName, StringComparison.OrdinalIgnoreCase));
+
+            if (globalType != null)
+            {
+                _logger.LogWarning(
+                    "Using globally-available issue type '{IssueTypeName}' (ID {IssueTypeId}) - may not be available for project {ProjectKey}",
+                    issueTypeName,
+                    globalType.Id,
+                    projectKey);
+                return globalType.Id;
+            }
+
+            _logger.LogError(
+                "Issue type '{IssueTypeName}' not found in project {ProjectKey} or globally",
+                issueTypeName,
+                projectKey);
+
+            throw new ArgumentException(
+                $"Issue type '{issueTypeName}' not found. Available types: {string.Join(", ", globalIssueTypes?.Select(it => it.Name) ?? new List<string>())}");
+        }
+        catch (ArgumentException)
+        {
+            throw; // Re-throw validation errors as-is
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Failed to resolve issue type '{IssueTypeName}' for project {ProjectKey}",
+                issueTypeName,
+                projectKey);
+            throw;
+        }
+    }
+
     private async Task<string> CreateSingleIssueAsync(
         IJiraApiClient apiClient,
         Integration integration,
@@ -1427,5 +1628,144 @@ public class JiraToolService : IJiraToolService
     private string ExtractIssueTypeName(JiraFields? fields)
     {
         return fields?.Issuetype?.Name ?? "Unknown";
+    }
+
+    /// <summary>
+    /// Extracts the project key from a filter query string.
+    /// Examples: "project = PROJ" -> "PROJ", "project='PROJ'" -> "PROJ"
+    /// Returns null if no project key is found.
+    /// </summary>
+    private string? ExtractProjectKeyFromFilterQuery(string? filterQuery)
+    {
+        if (string.IsNullOrWhiteSpace(filterQuery))
+            return null;
+
+        try
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                filterQuery,
+                @"project\s*=\s*['""]?(\w+)['""]?",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            if (match.Success && match.Groups.Count > 1)
+            {
+                var projectKey = match.Groups[1].Value;
+                _logger.LogDebug("Extracted project key from filter query: {ProjectKey}", projectKey);
+                return projectKey;
+            }
+
+            _logger.LogDebug("No project key found in filter query: {FilterQuery}", filterQuery);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to extract project key from filter query: {FilterQuery}", filterQuery);
+            return null;
+        }
+    }
+
+    private async Task<(List<string> CreatedStoryKeys, List<string> ErrorMessages)> CreateStoriesUnderEpicAsync(
+        IJiraApiClient apiClient,
+        Integration integration,
+        string projectId,
+        string epicKey,
+        List<StoryRequest> stories,
+        string storyTypeId,
+        string workspaceId)
+    {
+        var createdStoryKeys = new List<string>();
+        var errorMessages = new List<string>();
+        
+        foreach (var story in stories)
+        {
+            try
+            {
+                var storyKey = await CreateSingleIssueAsync(
+                    apiClient,
+                    integration,
+                    projectId,
+                    story.Title,
+                    story.Description,
+                    storyTypeId,
+                    parentKey: epicKey);
+
+                createdStoryKeys.Add(storyKey);
+                _logger.LogInformation(
+                    "Successfully created story {StoryKey} under epic {EpicKey} in workspace {WorkspaceId}",
+                    storyKey,
+                    epicKey,
+                    workspaceId);
+            }
+            catch (Exception ex)
+            {
+                errorMessages.Add(ex.Message);
+                _logger.LogError(ex,
+                    "Failed to create story '{StoryTitle}' under epic {EpicKey} in workspace {WorkspaceId}: {ErrorMessage}",
+                    story.Title,
+                    epicKey,
+                    workspaceId,
+                    ex.Message);
+            }
+        }
+
+        return (createdStoryKeys, errorMessages);
+    }
+
+    private (string? JiraMessage, List<string> AvailableIssueTypes, string? RequestedIssueType) BuildIssueContext(
+        string? errorMessage,
+        string? requestedIssueType)
+    {
+        var availableTypes = ExtractAvailableIssueTypesFromError(errorMessage);
+        var jiraMessage = string.IsNullOrWhiteSpace(errorMessage)
+            ? null
+            : errorMessage.Trim();
+
+        return (jiraMessage, availableTypes, requestedIssueType);
+    }
+
+    private (string? JiraMessage, List<string> AvailableIssueTypes, string? RequestedIssueType) BuildIssueContext(
+        IEnumerable<string>? errorMessages,
+        string? requestedIssueType)
+    {
+        var consolidatedMessages = errorMessages?
+            .Where(message => !string.IsNullOrWhiteSpace(message))
+            .Select(message => message.Trim())
+            .ToList() ?? new List<string>();
+
+        var availableTypes = consolidatedMessages
+            .SelectMany(ExtractAvailableIssueTypesFromError)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var jiraMessage = consolidatedMessages.Any()
+            ? string.Join(" | ", consolidatedMessages)
+            : null;
+
+        return (jiraMessage, availableTypes, requestedIssueType);
+    }
+
+    private List<string> ExtractAvailableIssueTypesFromError(string? errorMessage)
+    {
+        var availableTypes = new List<string>();
+        
+        if (string.IsNullOrWhiteSpace(errorMessage))
+            return availableTypes;
+
+        var typesPattern = @"Available types:\s*(.+?)(?:\.|$)";
+        var match = System.Text.RegularExpressions.Regex.Match(
+            errorMessage,
+            typesPattern,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        if (match.Success && match.Groups.Count > 1)
+        {
+            var typesStr = match.Groups[1].Value;
+            availableTypes.AddRange(
+                typesStr.Split(new[] { ',', ';' }, System.StringSplitOptions.RemoveEmptyEntries)
+                    .Select(t => t.Trim())
+                    .Where(t => !string.IsNullOrEmpty(t)));
+        }
+
+        return availableTypes;
     }
 }

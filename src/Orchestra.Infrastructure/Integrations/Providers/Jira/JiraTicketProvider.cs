@@ -178,11 +178,13 @@ public class JiraTicketProvider : ITicketProvider
                 summary,
                 issueTypeName);
 
-            // Step 1: Get project ID from filter query
-            var projectId = await GetProjectIdFromFilterQueryAsync(apiClient, integration, cancellationToken);
+            // Step 1: Get project ID and key from filter query
+            var (projectId, projectKey) = await GetProjectIdFromFilterQueryAsync(apiClient, integration, cancellationToken);
 
-            // Step 2: Resolve issue type name to ID
-            var issueTypeId = await GetIssueTypeIdAsync(apiClient, issueTypeName, cancellationToken);
+            // Step 2: Resolve issue type name to ID (project-scoped for cross-template reliability)
+            var issueTypeId = projectKey != null
+                ? await GetProjectIssueTypeIdAsync(apiClient, projectKey, issueTypeName, cancellationToken)
+                : await GetIssueTypeIdAsync(apiClient, issueTypeName, cancellationToken);
 
             // Step 3: Convert markdown description, handling file:// image refs transparently
             var jiraType = IntegrationTypeDetector.DetectJiraType(integration.Url);
@@ -252,7 +254,7 @@ public class JiraTicketProvider : ITicketProvider
         }
     }
 
-    private async Task<string> GetProjectIdFromFilterQueryAsync(
+    private async Task<(string ProjectId, string? ProjectKey)> GetProjectIdFromFilterQueryAsync(
         IJiraApiClient apiClient,
         Integration integration,
         CancellationToken cancellationToken = default)
@@ -279,8 +281,13 @@ public class JiraTicketProvider : ITicketProvider
                 $"Ensure FilterQuery returns at least one issue.");
         }
 
-        _logger.LogDebug("Resolved project ID {ProjectId} for integration {IntegrationId}", projectId, integration.Id);
-        return projectId;
+        // Also extract project key from filter query for issue type resolution
+        var projectKey = ExtractProjectKeyFromFilterQuery(integration.FilterQuery);
+
+        _logger.LogDebug("Resolved project ID {ProjectId} and key {ProjectKey} for integration {IntegrationId}", 
+            projectId, projectKey, integration.Id);
+        
+        return (projectId, projectKey);
     }
 
     private async Task<string> GetIssueTypeIdAsync(
@@ -561,5 +568,124 @@ public class JiraTicketProvider : ITicketProvider
         if (lowerPriority.Contains("low") || lowerPriority.Contains("lowest") || lowerPriority.Contains("trivial"))
             return "bg-slate-500/10 text-slate-400 border border-slate-500/20";
         return "bg-blue-500/10 text-blue-400 border border-blue-500/20"; // Default for medium
+    }
+
+    private async Task<string> GetProjectIssueTypeIdAsync(
+        IJiraApiClient apiClient,
+        string projectKey,
+        string issueTypeName,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            _logger.LogDebug(
+                "Fetching issue type ID for '{IssueTypeName}' in project {ProjectKey}",
+                issueTypeName,
+                projectKey);
+
+            // First try to get project-specific issue types (respects workflow and template)
+            var projectIssueTypes = await apiClient.GetProjectIssueTypesAsync(projectKey, cancellationToken);
+
+            if (projectIssueTypes != null && projectIssueTypes.Count > 0)
+            {
+                var issueType = projectIssueTypes.FirstOrDefault(it =>
+                    string.Equals(it.Name, issueTypeName, StringComparison.OrdinalIgnoreCase));
+
+                if (issueType != null)
+                {
+                    _logger.LogDebug(
+                        "Resolved issue type '{IssueTypeName}' to ID {IssueTypeId} for project {ProjectKey}",
+                        issueTypeName,
+                        issueType.Id,
+                        projectKey);
+                    return issueType.Id;
+                }
+
+                // Issue type not available for this project's workflow
+                _logger.LogError(
+                    "Issue type '{IssueTypeName}' not available in project {ProjectKey}. Available types: {AvailableTypes}",
+                    issueTypeName,
+                    projectKey,
+                    string.Join(", ", projectIssueTypes.Select(it => it.Name)));
+
+                throw new ArgumentException(
+                    $"Issue type '{issueTypeName}' is not available in project '{projectKey}'. " +
+                    $"This might be due to the project's workflow or template configuration. " +
+                    $"Available types: {string.Join(", ", projectIssueTypes.Select(it => it.Name))}");
+            }
+
+            _logger.LogWarning(
+                "Could not retrieve project-specific issue types for {ProjectKey}, falling back to global issue types",
+                projectKey);
+
+            // Fallback to global issue types if project-specific fetch failed/returned empty
+            var globalIssueTypes = await apiClient.GetIssueTypesAsync(cancellationToken);
+            var globalType = globalIssueTypes?.FirstOrDefault(it =>
+                string.Equals(it.Name, issueTypeName, StringComparison.OrdinalIgnoreCase));
+
+            if (globalType != null)
+            {
+                _logger.LogWarning(
+                    "Using globally-available issue type '{IssueTypeName}' (ID {IssueTypeId}) - may not be available for project {ProjectKey}",
+                    issueTypeName,
+                    globalType.Id,
+                    projectKey);
+                return globalType.Id;
+            }
+
+            _logger.LogError(
+                "Issue type '{IssueTypeName}' not found in project {ProjectKey} or globally",
+                issueTypeName,
+                projectKey);
+
+            throw new ArgumentException(
+                $"Issue type '{issueTypeName}' not found. Available types: {string.Join(", ", globalIssueTypes?.Select(it => it.Name) ?? new List<string>())}");
+        }
+        catch (ArgumentException)
+        {
+            throw; // Re-throw validation errors as-is
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Failed to resolve issue type '{IssueTypeName}' for project {ProjectKey}",
+                issueTypeName,
+                projectKey);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Extracts the project key from a filter query string.
+    /// Examples: "project = PROJ" -> "PROJ", "project='PROJ'" -> "PROJ"
+    /// Returns null if no project key is found.
+    /// </summary>
+    private string? ExtractProjectKeyFromFilterQuery(string? filterQuery)
+    {
+        if (string.IsNullOrWhiteSpace(filterQuery))
+            return null;
+
+        try
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                filterQuery,
+                @"project\s*=\s*['""]?(\w+)['""]?",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            if (match.Success && match.Groups.Count > 1)
+            {
+                var projectKey = match.Groups[1].Value;
+                _logger.LogDebug("Extracted project key from filter query: {ProjectKey}", projectKey);
+                return projectKey;
+            }
+
+            _logger.LogDebug("No project key found in filter query: {FilterQuery}", filterQuery);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to extract project key from filter query: {FilterQuery}", filterQuery);
+            return null;
+        }
     }
 }

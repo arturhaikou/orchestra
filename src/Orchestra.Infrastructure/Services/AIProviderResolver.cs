@@ -2,6 +2,7 @@ using Azure;
 using Azure.AI.OpenAI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OllamaSharp;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Domain.Enums;
@@ -23,6 +24,7 @@ public sealed class AIProviderResolver : IAIProviderResolver
     private readonly AIUsageContext _usageContext;
     private readonly AIUsageMetrics _metrics;
     private readonly ILogger<CostTrackingChatClientMiddleware> _middlewareLogger;
+    private readonly AzureOpenAISettings _azureSettings;
 
     public AIProviderResolver(
         IWorkspaceAIProviderRepository repository,
@@ -30,7 +32,8 @@ public sealed class AIProviderResolver : IAIProviderResolver
         IAIUsageDataAccess usageDataAccess,
         AIUsageContext usageContext,
         AIUsageMetrics metrics,
-        ILogger<CostTrackingChatClientMiddleware> middlewareLogger)
+        ILogger<CostTrackingChatClientMiddleware> middlewareLogger,
+        IOptions<AzureOpenAISettings> azureSettings)
     {
         _repository = repository;
         _encryptionService = encryptionService;
@@ -38,6 +41,7 @@ public sealed class AIProviderResolver : IAIProviderResolver
         _usageContext = usageContext;
         _metrics = metrics;
         _middlewareLogger = middlewareLogger;
+        _azureSettings = azureSettings.Value;
     }
 
     /// <inheritdoc/>
@@ -76,9 +80,15 @@ public sealed class AIProviderResolver : IAIProviderResolver
         string encryptedApiKey,
         string modelId)
     {
+        var options = new AzureOpenAIClientOptions
+        {
+            NetworkTimeout = TimeSpan.FromSeconds(_azureSettings.NetworkTimeoutSeconds)
+        };
+
         return new AzureOpenAIClient(
             new Uri(_encryptionService.Decrypt(encryptedEndpoint)),
-            new AzureKeyCredential(_encryptionService.Decrypt(encryptedApiKey)))
+            new AzureKeyCredential(_encryptionService.Decrypt(encryptedApiKey)),
+            options)
             .GetChatClient(deploymentName: modelId)
             .AsIChatClient();
     }
@@ -92,6 +102,9 @@ public sealed class AIProviderResolver : IAIProviderResolver
 
     private IChatClient WrapWithTracking(IChatClient inner, string modelId, AIUsageProvider provider)
     {
-        return new CostTrackingChatClientMiddleware(inner, _usageDataAccess, _usageContext, _metrics, modelId, provider, _middlewareLogger);
+        return new CostTrackingChatClientMiddleware(inner, _usageDataAccess, _usageContext, _metrics, modelId, provider, _middlewareLogger)
+            .AsBuilder()
+            .UseOpenTelemetry()
+            .Build();
     }
 }

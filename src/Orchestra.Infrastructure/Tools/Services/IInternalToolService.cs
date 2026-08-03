@@ -23,12 +23,13 @@ public interface IInternalToolService
         [Description("The ticket ID to retrieve")] string ticketId);
 
     [ToolAction("update_ticket", "Update an internal ticket", DangerLevel.Moderate)]
-    [Description("Update status, priority, assigned agent, or workflow for an internal ticket")]
+    [Description("Update status, priority, assigned agent, workflow, or description for an internal ticket")]
     Task<object> UpdateTicketAsync(
         [Description("The workspace ID where the ticket exists")] string workspaceId,
         [Description("The ticket ID to update")] string ticketId,
         [Description("Optional agent ID to assign the ticket to")] string? assignedAgentId = null,
-        [Description("Optional workflow ID to assign the ticket to")] string? assignedWorkflowId = null);
+        [Description("Optional workflow ID to assign the ticket to")] string? assignedWorkflowId = null,
+        [Description("Optional new description for the ticket")] string? description = null);
 
     [ToolAction("add_comment", "Add a text comment to an internal ticket", DangerLevel.Moderate)]
     [Description("Add a plain markdown comment to an internal ticket")]

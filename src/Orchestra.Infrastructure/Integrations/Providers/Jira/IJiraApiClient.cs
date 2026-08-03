@@ -81,11 +81,22 @@ public interface IJiraApiClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retrieves available issue types.
+    /// Retrieves available issue types (global, all issue types in the Jira instance).
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>List of available issue types.</returns>
     Task<List<IssueType>> GetIssueTypesAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retrieves issue types available for a specific project.
+    /// This respects the project's workflow and template configuration.
+    /// </summary>
+    /// <param name="projectKey">The project key (e.g., PROJ).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>List of issue types available for this project.</returns>
+    Task<List<IssueType>> GetProjectIssueTypesAsync(
+        string projectKey,
         CancellationToken cancellationToken = default);
 
     /// <summary>

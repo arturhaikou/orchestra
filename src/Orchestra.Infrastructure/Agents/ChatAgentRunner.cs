@@ -114,7 +114,11 @@ public class ChatAgentRunner : IChatAgentRunner
         }
 
         // Step 4: Create agent from wrapped chat client
-        var agent = effectiveChatClient.AsAIAgent(agentOptions);
+        var agent = effectiveChatClient
+            .AsAIAgent(agentOptions)
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: "Experimental.Microsoft.Agents.AI")
+            .Build();
 
         // Step 5: If job tracking is enabled, wrap agent with run and function-calling middleware
         if (jobTracking is not null)
