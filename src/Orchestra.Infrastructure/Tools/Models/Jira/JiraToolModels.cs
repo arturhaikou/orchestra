@@ -35,12 +35,14 @@ public class UpdateIssueFields
     /// <summary>
     /// The issue summary/title.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("summary")]
     public string? Summary { get; set; }
 
     /// <summary>
     /// The issue description in Atlassian Document Format (ADF).
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("description")]
     public JsonElement? Description { get; set; }
 }

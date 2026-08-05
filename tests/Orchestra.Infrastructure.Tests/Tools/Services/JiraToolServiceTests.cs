@@ -253,6 +253,58 @@ _testWorkspaceId.ToString(), string.Empty, "PROJ-1", [new Orchestra.Infrastructu
         Assert.Contains("integrationId is required", resultDict["error"].ToString());
     }
 
+    [Fact]
+    public async Task UpdateIssueAsync_OmitsNullSummary_FromJiraPayload()
+    {
+        // Arrange
+        var integration = new IntegrationBuilder()
+            .WithWorkspaceId(_testWorkspaceId)
+            .WithProvider(ProviderType.JIRA)
+            .WithType(IntegrationType.TRACKER)
+            .WithUrl("https://mycompany.atlassian.net")
+            .Build();
+        string? capturedBody = null;
+
+        var handler = new StubJiraHttpMessageHandler(request =>
+        {
+            if (request.Method == HttpMethod.Put && request.RequestUri?.AbsolutePath == "/rest/api/3/issue/PROJ-123")
+            {
+                capturedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return CreateJsonResponse("{\"key\":\"PROJ-123\"}");
+            }
+
+            return CreateJsonResponse("{\"message\":\"unexpected request\"}", HttpStatusCode.BadRequest);
+        });
+
+        var sut = CreateService(handler, _integrationResolver, _contentConverter);
+
+        _integrationResolver
+            .ResolveAsync(_testWorkspaceId, "jira-integration-id", ProviderType.JIRA, Arg.Any<CancellationToken>())
+            .Returns(integration);
+
+        _contentConverter
+            .ConvertMarkdownToDescriptionAsync(Arg.Any<string>(), Arg.Any<JiraType>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<object>(new { type = "doc", version = 1, content = Array.Empty<object>() }));
+
+        // Act
+        var result = await sut.UpdateIssueAsync(
+            _testWorkspaceId.ToString(),
+            "jira-integration-id",
+            "PROJ-123",
+            null,
+            "Updated description");
+
+        // Assert
+        var resultDict = SerializeToDict(result);
+        Assert.True(GetBooleanValue(resultDict["success"]));
+        Assert.NotNull(capturedBody);
+
+        using var doc = JsonDocument.Parse(capturedBody!);
+        var fields = doc.RootElement.GetProperty("fields");
+        Assert.False(fields.TryGetProperty("summary", out _));
+        Assert.True(fields.TryGetProperty("description", out _));
+    }
+
     #endregion
 
     #region Image Path Validation Tests
