@@ -10,7 +10,7 @@ public record CreateWorkspaceRequest
     public string? AiSummarizationModelId { get; init; }
     public string? CustomerSatisfactionAnalysisModelId { get; init; }
 
-    // AI Provider configuration (required for workspace creation)
+    // AI Provider configuration (optional when the workspace is created with a CLI provider only)
     public AIProviderType? ProviderType { get; init; }
 
     /// <summary>Azure OpenAI endpoint URL. Required when ProviderType = AzureOpenAI.</summary>

@@ -17,7 +17,6 @@ import {
   X,
   User as UserIcon,
   Server,
-  Terminal,
   BookOpen,
   Activity,
   Workflow,
@@ -194,7 +193,6 @@ const Sidebar: React.FC<SidebarProps> = ({
           <SidebarItem icon={LayoutDashboard} label="Dashboard" to={`/workspaces/${activeWorkspaceId}/dashboard`} active={isActive('dashboard')} onClick={onClose} />
           <SidebarItem icon={GitBranch} label="Integrations" to={`/workspaces/${activeWorkspaceId}/integrations`} active={isActive('integrations')} onClick={onClose} />
           <SidebarItem icon={Server} label="MCP Servers" to={`/workspaces/${activeWorkspaceId}/mcp-servers`} active={isActiveSection('mcp-servers')} onClick={onClose} />
-          <SidebarItem icon={Terminal} label="CLI Integrations" to={`/workspaces/${activeWorkspaceId}/cli-integrations`} active={isActiveSection('cli-integrations')} onClick={onClose} />
           <SidebarItem icon={TicketIcon} label="Tickets" to={`/workspaces/${activeWorkspaceId}/tickets`} active={isActive('tickets')} onClick={onClose} />
           <SidebarItem icon={Bot} label="Agents" to={`/workspaces/${activeWorkspaceId}/agents`} active={isActive('agents')} onClick={onClose} />
           <SidebarItem icon={LayoutTemplate} label="Templates" to={`/workspaces/${activeWorkspaceId}/templates`} active={isActive('templates')} onClick={onClose} />

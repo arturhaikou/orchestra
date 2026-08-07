@@ -43,14 +43,17 @@ public class WorkspaceService : IWorkspaceService
                 request.IsCustomerSatisfactionAnalysisEnabled ?? false);
         }
 
-        // --- Step 3: Stage the provider configuration (no SaveChangesAsync inside) ---
-        await _workspaceProviderService.CreateProviderConfigAsync(
-            workspace.Id,
-            request.ProviderType!.Value,
-            request.Endpoint,
-            request.ApiKey,
-            request.DefaultModelId,
-            cancellationToken);
+        // --- Step 3: Stage the API provider configuration when one was selected ---
+        if (request.ProviderType.HasValue)
+        {
+            await _workspaceProviderService.CreateProviderConfigAsync(
+                workspace.Id,
+                request.ProviderType.Value,
+                request.Endpoint,
+                request.ApiKey,
+                request.DefaultModelId,
+                cancellationToken);
+        }
 
         // --- Step 4: Atomically persist workspace + provider config + membership in one SaveChangesAsync ---
         await _workspaceDataAccess.CreateAsync(workspace, cancellationToken);
@@ -68,16 +71,17 @@ public class WorkspaceService : IWorkspaceService
 
     /// <summary>
     /// Validates that the provider config fields in the request are consistent with the chosen provider type.
+    /// ProviderType may be null when the workspace is created with a CLI provider only.
     /// Throws <see cref="ArgumentException"/> (mapped to 400 Bad Request) on any violation.
     /// All validation occurs before any entity construction or database write.
     /// </summary>
     private static void ValidateProviderConfigFields(CreateWorkspaceRequest request)
     {
+        // ProviderType is optional when the workspace is created with a CLI provider only.
+        // The caller (frontend) is responsible for ensuring at least one provider mode is selected.
         if (request.ProviderType is null)
         {
-            throw new ArgumentException(
-                "ProviderType is required. Specify 'AzureOpenAI' or 'Ollama'.",
-                nameof(request.ProviderType));
+            return;
         }
 
         if (request.ProviderType == AIProviderType.AzureOpenAI)

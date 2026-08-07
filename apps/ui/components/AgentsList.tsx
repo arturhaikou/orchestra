@@ -7,7 +7,7 @@ import { marked } from 'marked';
 import { Agent, Tool } from '../types';
 import { getAgents, updateAgent, deleteAgent } from '../services/agentService';
 import { getTools } from '../services/toolService';
-import { fetchWorkspaceModels } from '../services/workspaceService';
+import { fetchWorkspaceModels, getWorkspaceProviderConfig } from '../services/workspaceService';
 import DeployMethodDialog from './DeployMethodDialog';
 import BuiltInCatalogue from './BuiltInCatalogue';
 import Toast from './Toast';
@@ -82,6 +82,10 @@ const AgentsList: React.FC<AgentsListProps> = () => {
   const [showCatalogue, setShowCatalogue] = useState(false);
   const deployButtonRef = useRef<HTMLButtonElement>(null);
 
+  // API provider availability for custom agent gating
+  const [hasApiProvider, setHasApiProvider] = useState<boolean | null>(null);
+  const [isApiProviderRequiredOpen, setIsApiProviderRequiredOpen] = useState(false);
+
   // Delete State
   const [deleteConfirmationId, setDeleteConfirmationId] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -104,6 +108,17 @@ const AgentsList: React.FC<AgentsListProps> = () => {
 
   useEffect(() => {
     if (workspaceId) fetchAgentsData();
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    getWorkspaceProviderConfig(workspaceId)
+      .then(() => setHasApiProvider(true))
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        // A 404 means no API provider is configured (e.g., CLI-only workspace).
+        setHasApiProvider(!msg.toLowerCase().includes('not found'));
+      });
   }, [workspaceId]);
 
   useEffect(() => {
@@ -835,7 +850,11 @@ const AgentsList: React.FC<AgentsListProps> = () => {
         }}
         onSelectScratch={() => {
           setIsDeployDialogOpen(false);
-          navigate('new');
+          if (hasApiProvider === false) {
+            setIsApiProviderRequiredOpen(true);
+          } else {
+            navigate('new');
+          }
         }}
         onSelectBuiltIn={() => {
           setIsDeployDialogOpen(false);
@@ -846,6 +865,39 @@ const AgentsList: React.FC<AgentsListProps> = () => {
           navigate('new-cli');
         }}
       />
+
+      {isApiProviderRequiredOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-surface border border-border w-full max-w-sm rounded-xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-amber-500">
+              <AlertTriangle className="w-6 h-6" />
+              <h3 className="text-base font-semibold text-text">API Provider Required</h3>
+            </div>
+            <p className="text-sm text-textMuted">
+              Custom agents require an API provider (Azure OpenAI or Ollama) to be configured for this workspace. Configure one in workspace settings to create custom agents.
+            </p>
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsApiProviderRequiredOpen(false)}
+                className="px-4 py-2 text-sm text-textMuted hover:text-text border border-border rounded-lg hover:bg-surfaceHighlight transition-colors"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsApiProviderRequiredOpen(false);
+                  navigate(`../edit`);
+                }}
+                className="px-4 py-2 text-sm bg-primary text-white rounded-lg hover:bg-primaryHover transition-colors"
+              >
+                Workspace Settings
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

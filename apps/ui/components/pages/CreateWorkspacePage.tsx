@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, AlertTriangle } from 'lucide-react';
-import ProviderCardSelector, { ProviderCardSelectorOutput } from '../ProviderCardSelector';
-import ToggleSwitch from '../ToggleSwitch';
-import ModelSelector from '../ModelSelector';
-import { createWorkspaceWithProvider } from '../../services/workspaceService';
-import { Workspace } from '../../types';
+import { Loader2, AlertTriangle, Cloud, Server, Terminal, CheckCircle2, Pencil } from 'lucide-react';
+import { SiGithubcopilot } from '@icons-pack/react-simple-icons';
+import ProviderConfigModal, {
+  ApiProviderModalResult,
+  CliProviderModalResult,
+  ProviderCardSelectorOutput,
+} from '../ProviderConfigModal';
+import { createWorkspace, createWorkspaceWithProvider } from '../../services/workspaceService';
+import { createCliIntegration } from '../../services/cliIntegrationService';
+import { Workspace, AiCliProviderType } from '../../types';
 
 interface CreateWorkspacePageProps {
   /** True when the authenticated user already has at least one workspace. Controls Cancel visibility. */
@@ -23,10 +27,14 @@ const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({
   // ── Section 1: Workspace Name ─────────────────────────────────────────────
   const [workspaceName, setWorkspaceName] = useState('');
 
-  // ── Section 2: Provider ───────────────────────────────────────────────────
+  // ── Section 2: Provider selection ─────────────────────────────────────────
+  // Both providers can now be selected independently
   const [providerOutput, setProviderOutput] = useState<ProviderCardSelectorOutput | null>(null);
+  const [cliProviderOutput, setCliProviderOutput] = useState<CliProviderModalResult | null>(null);
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [providerMode, setProviderMode] = useState<'api' | 'cli'>('api'); // Tracks which modal to open
 
-  // ── Section 3: AI Features ────────────────────────────────────────────────
+  // ── Section 3: AI Features (part of API provider config) ──────────────────
   const [isAiSummarizationEnabled, setIsAiSummarizationEnabled] = useState(false);
   const [isCustomerSatisfactionAnalysisEnabled, setIsCustomerSatisfactionAnalysisEnabled] = useState(false);
   const [selectedAiSummarizationModel, setSelectedAiSummarizationModel] = useState<string | undefined>();
@@ -39,45 +47,88 @@ const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({
   // ── Derived validity ─────────────────────────────────────────────────────
   const trimmedName = workspaceName.trim();
   const isNameValid = trimmedName.length >= 2 && trimmedName.length <= 100;
-  const isProviderValid = providerOutput !== null && providerOutput.isValid;
+  const isApiProviderValid = providerOutput !== null && providerOutput.isValid;
+  const isCliProviderValid = cliProviderOutput !== null && cliProviderOutput.isValid;
+  // Require at least one provider to be valid (either API, CLI, or both)
+  const isProviderValid = isApiProviderValid || isCliProviderValid;
   const isFormValid = isNameValid && isProviderValid;
 
-  // Models offered by the validated provider (empty until provider reports isValid: true)
-  const availableModels = providerOutput?.availableModels ?? [];
-
   // ── Handlers ─────────────────────────────────────────────────────────────
-  const handleProviderChange = (output: ProviderCardSelectorOutput | null) => {
-    setProviderOutput(output);
-    // Clear AI feature model selections whenever the provider changes or resets
-    if (!output?.isValid) {
-      setSelectedAiSummarizationModel(undefined);
-      setSelectedCustomerSatisfactionAnalysisModel(undefined);
-    }
+  const handleOpenConfigModal = (mode: 'api' | 'cli') => {
+    setProviderMode(mode);
+    setIsConfigModalOpen(true);
+  };
+
+  const handleApiProviderSaved = (result: ApiProviderModalResult) => {
+    setProviderMode('api');
+    setProviderOutput(result);
+    setIsAiSummarizationEnabled(result.isAiSummarizationEnabled);
+    setIsCustomerSatisfactionAnalysisEnabled(result.isCustomerSatisfactionAnalysisEnabled);
+    setSelectedAiSummarizationModel(result.aiSummarizationModelId);
+    setSelectedCustomerSatisfactionAnalysisModel(result.customerSatisfactionAnalysisModelId);
+    // Don't clear CLI provider - allow both to coexist
+    setIsConfigModalOpen(false);
+  };
+
+  const handleCliProviderSaved = (result: CliProviderModalResult) => {
+    setProviderMode('cli');
+    setCliProviderOutput(result);
+    // Don't clear API provider - allow both to coexist
+    setIsConfigModalOpen(false);
+  };
+
+  const handleCancelConfigModal = () => {
+    setIsConfigModalOpen(false);
+  };
+
+  const createCliProviderForWorkspace = async (workspaceId: string) => {
+    if (!cliProviderOutput) return;
+
+    await createCliIntegration({
+      workspaceId,
+      name: cliProviderOutput.name.trim(),
+      provider: AiCliProviderType.GITHUB_COPILOT,
+      credential: cliProviderOutput.useLoggedInUser ? undefined : cliProviderOutput.credential.trim(),
+      useLoggedInUser: cliProviderOutput.useLoggedInUser,
+      workingDirectory: cliProviderOutput.workingDirectory.trim(),
+      cliPath: cliProviderOutput.cliPath.trim() || null,
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isFormValid || !providerOutput) return;
+    if (!isFormValid) return;
 
     setIsProcessing(true);
     setSubmitError(null);
 
     try {
-      const workspace = await createWorkspaceWithProvider(
-        trimmedName,
-        providerOutput.providerType,
-        {
-          // endpoint is set by both AzureOpenAIConfigForm (Azure resource URL) and
-          // OllamaConfigForm (Ollama server base URL) — unified into a single field (FR-017).
-          endpoint: providerOutput.endpoint,
-          apiKey: providerOutput.apiKey,
-        },
-        providerOutput.defaultModelId ?? '',
-        isAiSummarizationEnabled,
-        isCustomerSatisfactionAnalysisEnabled,
-        isAiSummarizationEnabled ? selectedAiSummarizationModel : undefined,
-        isCustomerSatisfactionAnalysisEnabled ? selectedCustomerSatisfactionAnalysisModel : undefined,
-      );
+      let workspace: Workspace;
+
+      // Create workspace with API provider if it's configured
+      if (providerOutput?.isValid) {
+        workspace = await createWorkspaceWithProvider(
+          trimmedName,
+          providerOutput.providerType,
+          {
+            endpoint: providerOutput.endpoint,
+            apiKey: providerOutput.apiKey,
+          },
+          providerOutput.defaultModelId ?? '',
+          isAiSummarizationEnabled,
+          isCustomerSatisfactionAnalysisEnabled,
+          isAiSummarizationEnabled ? selectedAiSummarizationModel : undefined,
+          isCustomerSatisfactionAnalysisEnabled ? selectedCustomerSatisfactionAnalysisModel : undefined,
+        );
+      } else {
+        // Create workspace without provider (CLI-only case)
+        workspace = await createWorkspace(trimmedName);
+      }
+
+      // Create CLI integration if it's configured
+      if (cliProviderOutput?.isValid) {
+        await createCliProviderForWorkspace(workspace.id);
+      }
 
       onWorkspaceCreated(workspace);
       navigate('/');
@@ -104,7 +155,7 @@ const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({
             {hasExistingWorkspaces ? 'New Workspace' : 'Welcome to Orchestra'}
           </h2>
           <p className="text-sm text-textMuted mt-0.5">
-            Configure your workspace and AI provider to get started.
+            Configure your workspace and AI provider.
           </p>
         </div>
 
@@ -138,71 +189,117 @@ const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({
                 Choose AI Provider
               </h3>
               <p className="text-xs text-textMuted mt-0.5">
-                Required. Select and configure the AI provider for this workspace.
+                Required. Select and configure at least one provider for this workspace. You can choose API provider, CLI provider, or both.
               </p>
             </div>
-            <ProviderCardSelector onChange={handleProviderChange} />
-          </div>
 
-          {/* ── Section 3: AI Features (disabled until provider is valid) ── */}
-          <div
-            className={`space-y-4 border-t border-border pt-5 transition-opacity ${
-              !isProviderValid ? 'opacity-40 pointer-events-none select-none' : ''
-            }`}
-            aria-disabled={!isProviderValid}
-          >
-            <h3 className="text-[10px] font-bold text-textMuted uppercase tracking-widest">
-              AI Features
-            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              {/* API Provider Card */}
+              <button
+                type="button"
+                onClick={() => handleOpenConfigModal('api')}
+                className={`relative p-4 rounded-lg border text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  providerOutput?.isValid
+                    ? 'border-primary bg-primary/10 shadow-md shadow-primary/10'
+                    : 'border-border bg-surfaceHighlight/30 hover:border-primary/50 hover:bg-surfaceHighlight/50'
+                }`}
+              >
+                {providerOutput?.isValid && (
+                  <CheckCircle2 className="absolute top-2 right-2 w-4 h-4 text-primary" />
+                )}
+                <Cloud className="w-5 h-5 text-primary mb-2" />
+                <p className="text-sm font-semibold text-text">API Provider</p>
+                <p className="text-[10px] text-textMuted mt-0.5">Azure OpenAI, Ollama</p>
+                <div className="mt-3">
+                  {providerOutput?.isValid ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-primary font-medium">
+                      <Pencil className="w-3 h-3" /> Change / Configure
+                    </span>
+                  ) : (
+                    <span className="text-xs text-textMuted">Choose Provider</span>
+                  )}
+                </div>
+              </button>
 
-            {/* AI Summarization */}
-            <div>
-              <ToggleSwitch
-                id="aiSummarizationCreate"
-                checked={isAiSummarizationEnabled}
-                onChange={setIsAiSummarizationEnabled}
-                label="Enable AI Summarization"
-                disabled={!isProviderValid}
-              />
-              {isAiSummarizationEnabled && availableModels.length > 0 && (
-                <div className="mt-2 ml-4">
-                  <ModelSelector
-                    label="Model for AI Summarization"
-                    selectedModel={selectedAiSummarizationModel}
-                    availableModels={availableModels}
-                    onModelChange={setSelectedAiSummarizationModel}
-                    isLoading={false}
-                    error={null}
-                    disabled={isProcessing}
-                  />
+              {/* CLI Provider Card */}
+              <button
+                type="button"
+                onClick={() => handleOpenConfigModal('cli')}
+                className={`relative p-4 rounded-lg border text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  cliProviderOutput?.isValid
+                    ? 'border-primary bg-primary/10 shadow-md shadow-primary/10'
+                    : 'border-border bg-surfaceHighlight/30 hover:border-primary/50 hover:bg-surfaceHighlight/50'
+                }`}
+              >
+                {cliProviderOutput?.isValid && (
+                  <CheckCircle2 className="absolute top-2 right-2 w-4 h-4 text-primary" />
+                )}
+                <Terminal className="w-5 h-5 text-primary mb-2" />
+                <p className="text-sm font-semibold text-text">CLI Provider</p>
+                <p className="text-[10px] text-textMuted mt-0.5">GitHub Copilot</p>
+                <div className="mt-3">
+                  {cliProviderOutput?.isValid ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-primary font-medium">
+                      <Pencil className="w-3 h-3" /> Change / Configure
+                    </span>
+                  ) : (
+                    <span className="text-xs text-textMuted">Choose Provider</span>
+                  )}
+                </div>
+              </button>
+            </div>
+
+            {/* Selected providers summary */}
+            <div className="space-y-3">
+              {providerOutput?.isValid && (
+                <div className="bg-surfaceHighlight/30 border border-border rounded-lg p-4 space-y-1">
+                  <div className="flex items-center gap-2 text-sm font-medium text-text">
+                    {providerOutput.providerType === 'AzureOpenAI' ? <Cloud className="w-4 h-4 text-primary" /> : <Server className="w-4 h-4 text-primary" />}
+                    {providerOutput.providerType === 'AzureOpenAI' ? 'Azure OpenAI' : 'Ollama'}
+                  </div>
+                  {providerOutput.endpoint && (
+                    <p className="text-xs text-textMuted truncate">Endpoint: {providerOutput.endpoint}</p>
+                  )}
+                  <p className="text-xs text-textMuted">Default model: {providerOutput.defaultModelId}</p>
+                  {(isAiSummarizationEnabled || isCustomerSatisfactionAnalysisEnabled) && (
+                    <div className="text-xs text-textMuted pt-1">
+                      AI Features:
+                      {isAiSummarizationEnabled && ' AI Summarization'}
+                      {isAiSummarizationEnabled && isCustomerSatisfactionAnalysisEnabled && ','}
+                      {isCustomerSatisfactionAnalysisEnabled && ' Customer Satisfaction Analysis'}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {cliProviderOutput?.isValid && (
+                <div className="bg-surfaceHighlight/30 border border-border rounded-lg p-4 space-y-1">
+                  <div className="flex items-center gap-2 text-sm font-medium text-text">
+                    <SiGithubcopilot size={16} color="#E8E8E8" />
+                    GitHub Copilot
+                  </div>
+                  <p className="text-xs text-textMuted">Name: {cliProviderOutput.name}</p>
+                  <p className="text-xs text-textMuted">Auth: {cliProviderOutput.useLoggedInUser ? 'Logged-in user' : 'Token'}</p>
                 </div>
               )}
             </div>
-
-            {/* Customer Satisfaction Analysis */}
-            <div>
-              <ToggleSwitch
-                id="customerSatisfactionCreate"
-                checked={isCustomerSatisfactionAnalysisEnabled}
-                onChange={setIsCustomerSatisfactionAnalysisEnabled}
-                label="Enable Customer Satisfaction Analysis"
-                disabled={!isProviderValid}
-              />
-              {isCustomerSatisfactionAnalysisEnabled && availableModels.length > 0 && (
-                <div className="mt-2 ml-4">
-                  <ModelSelector
-                    label="Model for Customer Satisfaction Analysis"
-                    selectedModel={selectedCustomerSatisfactionAnalysisModel}
-                    availableModels={availableModels}
-                    onModelChange={setSelectedCustomerSatisfactionAnalysisModel}
-                    isLoading={false}
-                    error={null}
-                    disabled={isProcessing}
-                  />
-                </div>
-              )}
-            </div>
           </div>
+
+          {isConfigModalOpen && (
+            <ProviderConfigModal
+              mode={providerMode}
+              initialApiOutput={providerMode === 'api' ? providerOutput : null}
+              initialCliOutput={providerMode === 'cli' ? cliProviderOutput : null}
+              initialAiFeatures={{
+                isAiSummarizationEnabled,
+                isCustomerSatisfactionAnalysisEnabled,
+                aiSummarizationModelId: selectedAiSummarizationModel,
+                customerSatisfactionAnalysisModelId: selectedCustomerSatisfactionAnalysisModel,
+              }}
+              onSave={providerMode === 'api' ? handleApiProviderSaved : handleCliProviderSaved}
+              onCancel={handleCancelConfigModal}
+            />
+          )}
 
           {/* Inline backend error */}
           {submitError && (

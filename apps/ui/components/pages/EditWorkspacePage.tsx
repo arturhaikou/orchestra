@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { Loader2, AlertTriangle, ShieldAlert, Terminal, Cloud } from 'lucide-react';
 import ProviderCardSelector, { ProviderCardSelectorOutput } from '../ProviderCardSelector';
+import CliProvidersSection from '../cli/CliProvidersSection';
 import ToggleSwitch from '../ToggleSwitch';
 import ModelSelector from '../ModelSelector';
 import Toast from '../Toast';
+import UnsavedChangesDialog from '../mcp/UnsavedChangesDialog';
 import { Workspace, WorkspaceProviderConfig, WorkspaceProviderUpdateRequest } from '../../types';
 import {
   updateWorkspace,
@@ -61,6 +63,7 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
 
   // ── Dirty-state tracking for Cancel guard ──────────────────────────────
   const [isDirty, setIsDirty] = useState(false);
+  const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
 
   // ── Load provider config on mount ──────────────────────────────────────
   useEffect(() => {
@@ -72,13 +75,21 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
     setIsAccessDenied(false);
 
     Promise.all([
-      getWorkspaceProviderConfig(workspaceId),
+      getWorkspaceProviderConfig(workspaceId).catch((err) => {
+        // A 404 here means the workspace has no API provider configured (e.g., CLI-only workspace).
+        // Treat this as a valid state rather than an error.
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('not found')) {
+          return null;
+        }
+        throw err;
+      }),
       getWorkspaces(),
     ])
       .then(([config, allWorkspaces]) => {
         if (cancelled) return;
         setProviderConfig(config);
-        setSelectedProviderType(config.providerType as 'AzureOpenAI' | 'Ollama');
+        setSelectedProviderType(config?.providerType as 'AzureOpenAI' | 'Ollama' | null);
         const found = allWorkspaces.find((w) => w.id === workspaceId) ?? null;
         if (!found) {
           setLoadError('Workspace not found.');
@@ -127,6 +138,9 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
   const trimmedName = workspaceName.trim();
   const isNameValid = trimmedName.length >= 2 && trimmedName.length <= 100;
 
+  // True when the workspace has an API provider configured.
+  const hasApiProvider = providerConfig !== null;
+
   // True when the user has selected a provider card that differs from the workspace's
   // original provider type. In this case the user MUST supply valid new credentials.
   const isProviderTypeSwitched =
@@ -135,12 +149,15 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
     selectedProviderType !== providerConfig.providerType;
 
   // Provider is valid for save purposes when:
-  // (a) type switched → fresh validated credentials required (providerOutput.isValid = true)
-  // (b) same type, not dirty → no change, always valid
-  // (c) same type, dirty → user modified credentials and they validated successfully
-  const isProviderValid = isProviderTypeSwitched
-    ? providerOutput?.isValid === true
-    : !isProviderDirty || (providerOutput !== null && providerOutput.isValid);
+  // (a) no API provider configured (CLI-only) → valid as long as name is valid
+  // (b) type switched → fresh validated credentials required (providerOutput.isValid = true)
+  // (c) same type, not dirty → no change, always valid
+  // (d) same type, dirty → user modified credentials and they validated successfully
+  const isProviderValid = !hasApiProvider
+    ? true
+    : isProviderTypeSwitched
+      ? providerOutput?.isValid === true
+      : !isProviderDirty || (providerOutput !== null && providerOutput.isValid);
 
   const isFormValid = isNameValid && isProviderValid && !isProcessing;
 
@@ -293,9 +310,18 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
 
   const handleCancel = () => {
     if (isDirty) {
-      // Browser-standard confirmation — no custom modal required per FR-05.
-      if (!window.confirm('Changes you made may not be saved.')) return;
+      setIsLeaveDialogOpen(true);
+      return;
     }
+    navigate(-1);
+  };
+
+  const handleStay = () => {
+    setIsLeaveDialogOpen(false);
+  };
+
+  const handleLeave = () => {
+    setIsLeaveDialogOpen(false);
     navigate(-1);
   };
 
@@ -358,7 +384,7 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
 
   // ── Main render ─────────────────────────────────────────────────────────
   return (
-    <div className="max-w-2xl mx-auto py-8">
+    <div className="max-w-5xl mx-auto py-8">
       <div className="bg-surface border border-border rounded-xl shadow-xl shadow-primary/5 overflow-hidden">
 
         {/* Page header */}
@@ -391,95 +417,130 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
             )}
           </div>
 
-          {/* ── Section 2: AI Provider ── */}
-          <div className="space-y-3 border-t border-border pt-5">
-            <div>
-              <h3 className="text-[10px] font-bold text-textMuted uppercase tracking-widest">
-                AI Provider Configuration
-              </h3>
-              <p className="text-xs text-textMuted mt-0.5">
-                Current provider is pre-selected. Modify the configuration or select a new provider.
-              </p>
-            </div>
-            <ProviderCardSelector
-              onChange={handleProviderChange}
-              onProviderTypeChange={handleProviderTypeChange}
-              workspaceId={workspaceId}
-              initialProviderType={providerConfig?.providerType}
-              initialModels={providerConfig?.models}
-              initialModelId={workspace.defaultModelId ?? null}
-              existingCredentialsValid={providerConfig?.isValid}
-              initialDefaultModelName={workspace.defaultModelId}
-              initialEndpoint={providerConfig?.ollamaBaseUrl}
-              initialIsServerValid={providerConfig?.isValid}
-              isOwner={isOwner}
-            />
-          </div>
-
-          {/* ── Section 3: AI Features ── */}
-          {/* Toggles are always interactive for the workspace owner.         */}
-          {/* Model selectors remain hidden until models are available.       */}
-          <div className="space-y-4 border-t border-border pt-5">
+          {/* ── Section 2: Provider Grid Layout ── */}
+          <div className="border-t border-border pt-5 space-y-3">
             <h3 className="text-[10px] font-bold text-textMuted uppercase tracking-widest">
-              AI Features
+              Providers Configuration
             </h3>
-
-            {/* AI Summarization */}
-            <div>
-              <ToggleSwitch
-                id="aiSummarizationEdit"
-                checked={isAiSummarizationEnabled}
-                onChange={handleAiSummarizationToggle}
-                label="Enable AI Summarization"
-                disabled={!isOwner || isProcessing}
-              />
-              {isAiSummarizationEnabled && availableModels.length > 0 && (
-                <div className="mt-2 ml-4">
-                  <ModelSelector
-                    label="Model for AI Summarization"
-                    selectedModel={selectedAiSummarizationModel}
-                    availableModels={availableModels}
-                    onModelChange={(id) => {
-                      setSelectedAiSummarizationModel(id);
-                      setIsDirty(true);
-                    }}
-                    isLoading={false}
-                    error={null}
-                    disabled={isProcessing}
-                    isStale={staleFlags.aiSummarization}
-                    featureName="AI Summarization"
-                  />
+            
+            {/* Responsive 2-column grid: API Provider (left) | CLI Providers (right) */}
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              
+              {/* ── Left Column: API Provider Card ── */}
+              <div className="bg-surfaceHighlight/30 border border-border rounded-lg p-5 space-y-4">
+                <div>
+                  <h4 className="text-sm font-semibold text-text flex items-center gap-2">
+                    <Cloud className="w-4 h-4 text-primary" />
+                    API Provider
+                  </h4>
+                  <p className="text-xs text-textMuted mt-1">
+                    {hasApiProvider
+                      ? 'Configure or switch your API provider for this workspace.'
+                      : 'Add an API provider to enable AI-powered features.'}
+                  </p>
                 </div>
-              )}
-            </div>
 
-            {/* Customer Satisfaction Analysis */}
-            <div>
-              <ToggleSwitch
-                id="customerSatisfactionEdit"
-                checked={isCustomerSatisfactionAnalysisEnabled}
-                onChange={handleCustomerSatisfactionToggle}
-                label="Enable Customer Satisfaction Analysis"
-                disabled={!isOwner || isProcessing}
-              />
-              {isCustomerSatisfactionAnalysisEnabled && availableModels.length > 0 && (
-                <div className="mt-2 ml-4">
-                  <ModelSelector
-                    label="Model for Customer Satisfaction Analysis"
-                    selectedModel={selectedCustomerSatisfactionModel}
-                    availableModels={availableModels}
-                    onModelChange={(id) => {
-                      setSelectedCustomerSatisfactionModel(id);
-                      setIsDirty(true);
-                    }}
-                    isLoading={false}
-                    error={null}
-                    disabled={isProcessing}
-                    isStale={staleFlags.customerSatisfactionAnalysis}
-                    featureName="Customer Satisfaction Analysis"
-                  />
+                {/* API Provider Selector */}
+                <ProviderCardSelector
+                  onChange={handleProviderChange}
+                  onProviderTypeChange={handleProviderTypeChange}
+                  workspaceId={workspaceId}
+                  initialProviderType={providerConfig?.providerType}
+                  initialModels={providerConfig?.models}
+                  initialModelId={workspace.defaultModelId ?? null}
+                  existingCredentialsValid={providerConfig?.isValid}
+                  initialDefaultModelName={workspace.defaultModelId}
+                  initialEndpoint={providerConfig?.ollamaBaseUrl}
+                  initialIsServerValid={providerConfig?.isValid}
+                  isOwner={isOwner}
+                />
+
+                {/* ── AI Features (nested under API Provider) ── */}
+                {hasApiProvider && (
+                  <div className="space-y-3 border-t border-border/50 pt-4 mt-4">
+                    <h5 className="text-xs font-semibold text-textMuted uppercase tracking-widest">
+                      AI Features
+                    </h5>
+
+                    {/* AI Summarization */}
+                    <div>
+                      <ToggleSwitch
+                        id="aiSummarizationEdit"
+                        checked={isAiSummarizationEnabled}
+                        onChange={handleAiSummarizationToggle}
+                        label="Enable AI Summarization"
+                        disabled={!isOwner || isProcessing}
+                      />
+                      {isAiSummarizationEnabled && availableModels.length > 0 && (
+                        <div className="mt-2 ml-4">
+                          <ModelSelector
+                            label="Model for AI Summarization"
+                            selectedModel={selectedAiSummarizationModel}
+                            availableModels={availableModels}
+                            onModelChange={(id) => {
+                              setSelectedAiSummarizationModel(id);
+                              setIsDirty(true);
+                            }}
+                            isLoading={false}
+                            error={null}
+                            disabled={isProcessing}
+                            isStale={staleFlags.aiSummarization}
+                            featureName="AI Summarization"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Customer Satisfaction Analysis */}
+                    <div>
+                      <ToggleSwitch
+                        id="customerSatisfactionEdit"
+                        checked={isCustomerSatisfactionAnalysisEnabled}
+                        onChange={handleCustomerSatisfactionToggle}
+                        label="Enable Customer Satisfaction Analysis"
+                        disabled={!isOwner || isProcessing}
+                      />
+                      {isCustomerSatisfactionAnalysisEnabled && availableModels.length > 0 && (
+                        <div className="mt-2 ml-4">
+                          <ModelSelector
+                            label="Model for Customer Satisfaction Analysis"
+                            selectedModel={selectedCustomerSatisfactionModel}
+                            availableModels={availableModels}
+                            onModelChange={(id) => {
+                              setSelectedCustomerSatisfactionModel(id);
+                              setIsDirty(true);
+                            }}
+                            isLoading={false}
+                            error={null}
+                            disabled={isProcessing}
+                            isStale={staleFlags.customerSatisfactionAnalysis}
+                            featureName="Customer Satisfaction Analysis"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Right Column: CLI Providers Section ── */}
+              <div className="bg-surfaceHighlight/30 border border-border rounded-lg p-5">
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <h4 className="text-sm font-semibold text-text flex items-center gap-2">
+                      <Terminal className="w-4 h-4 text-primary" />
+                      CLI Providers
+                    </h4>
+                    <p className="text-xs text-textMuted mt-1">
+                      Manage GitHub Copilot and other CLI integrations for this workspace.
+                    </p>
+                  </div>
                 </div>
-              )}
+                <div className="mt-4">
+                  <CliProvidersSection workspaceId={workspaceId} />
+                </div>
+              </div>
+
             </div>
           </div>
 
@@ -522,6 +583,12 @@ const EditWorkspacePage: React.FC<EditWorkspacePageProps> = () => {
           onClose={() => setToast(null)}
         />
       )}
+
+      <UnsavedChangesDialog
+        isOpen={isLeaveDialogOpen}
+        onStay={handleStay}
+        onLeave={handleLeave}
+      />
     </div>
   );
 };
