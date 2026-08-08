@@ -31,6 +31,7 @@ public class AgentOrchestrationService : IAgentOrchestrationService
     private readonly ILogger<AgentOrchestrationService> _logger;
 
     // Status GUIDs from seeding
+    private static readonly Guid NewStatusId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly Guid ToDoStatusId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid InProgressStatusId = Guid.Parse("77777777-7777-7777-7777-777777777777");
     private static readonly Guid CompletedStatusId = Guid.Parse("88888888-8888-8888-8888-888888888888");
@@ -241,12 +242,12 @@ public class AgentOrchestrationService : IAgentOrchestrationService
                 try
                 {
                     _logger.LogInformation(
-                        "Agent {AgentName} execution failed on ticket {TicketId}. Reverting to To Do status.",
+                        "Agent {AgentName} execution failed on ticket {TicketId}. Setting to New status for manual restart.",
                         agentEntity.Name,
                         ticketId);
 
-                    // Revert status to To Do for retry
-                    ticket.UpdateStatus(ToDoStatusId);
+                    // Set ticket to New status for manual restart instead of automatic retry
+                    ticket.UpdateStatus(NewStatusId);
                     await _ticketDataAccess.UpdateTicketAsync(ticket, cancellationToken);
 
                     var ticketIdForNotification = BuildCompositeTicketId(ticket);
@@ -254,7 +255,7 @@ public class AgentOrchestrationService : IAgentOrchestrationService
                         new TicketStatusChangedNotification(
                             ticket.WorkspaceId,
                             ticketIdForNotification,
-                            "To Do",
+                            "New",
                             "In Progress"),
                         cancellationToken);
                 }

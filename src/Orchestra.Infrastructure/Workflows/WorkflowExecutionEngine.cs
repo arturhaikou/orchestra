@@ -17,6 +17,7 @@ namespace Orchestra.Infrastructure.Workflows;
 
 public class WorkflowExecutionEngine : IWorkflowExecutionEngine
 {
+    private static readonly Guid NewStatusId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly Guid ToDoStatusId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid InProgressStatusId = Guid.Parse("77777777-7777-7777-7777-777777777777");
     private static readonly Guid CompletedStatusId = Guid.Parse("88888888-8888-8888-8888-888888888888");
@@ -620,23 +621,24 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
             var ticket = await _ticketDataAccess.GetTicketByIdAsync(ticketId, cancellationToken);
             if (ticket is null) return;
 
-            ticket.UpdateStatus(ToDoStatusId);
+            // Set ticket to New status for manual restart instead of automatic retry
+            ticket.UpdateStatus(NewStatusId);
             await _ticketDataAccess.UpdateTicketAsync(ticket, cancellationToken);
 
             var ticketIdForNotification = BuildCompositeTicketId(ticket);
             await _notificationService.NotifyTicketStatusChangedAsync(
-                new TicketStatusChangedNotification(ticket.WorkspaceId, ticketIdForNotification, "To Do", "In Progress"),
+                new TicketStatusChangedNotification(ticket.WorkspaceId, ticketIdForNotification, "New", "In Progress"),
                 cancellationToken);
 
             _logger.LogInformation(
-                "Ticket {TicketId} reverted to To Do after workflow failure",
+                "Ticket {TicketId} set to New status after workflow failure for manual restart",
                 ticketId);
         }
         catch (Exception ex)
         {
             _logger.LogError(
                 ex,
-                "Failed to revert ticket {TicketId} to To Do status after workflow failure",
+                "Failed to set ticket {TicketId} to New status after workflow failure",
                 ticketId);
         }
     }
