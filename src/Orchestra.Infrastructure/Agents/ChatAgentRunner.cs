@@ -51,6 +51,7 @@ public class ChatAgentRunner : IChatAgentRunner
     {
         _usageContext.JobId = jobTracking?.JobId;
         _usageContext.AgentId = agentEntity.Id;
+        _usageContext.WorkspaceId = jobTracking?.WorkspaceId;
 
         // Step 1: Load skills and build ChatClientAgentOptions
         var skills = await _agentSkillDataAccess.GetSkillsByAgentIdAsync(agentEntity.Id, cancellationToken);

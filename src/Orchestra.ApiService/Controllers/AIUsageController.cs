@@ -25,12 +25,13 @@ public class AIUsageController : ControllerBase
     public async Task<IActionResult> GetUsage(
         [FromQuery] DateTime? from = null,
         [FromQuery] DateTime? to = null,
+        [FromQuery] Guid? workspaceId = null,
         CancellationToken cancellationToken = default)
     {
         var fromDate = from ?? DateTime.UtcNow.AddDays(-7);
         var toDate = to ?? DateTime.UtcNow;
 
-        var records = await _usageDataAccess.GetByDateRangeAsync(fromDate, toDate, cancellationToken);
+        var records = await _usageDataAccess.GetByDateRangeAsync(fromDate, toDate, workspaceId, cancellationToken);
         return Ok(records);
     }
 
@@ -47,12 +48,13 @@ public class AIUsageController : ControllerBase
     public async Task<IActionResult> GetSummary(
         [FromQuery] DateTime? from = null,
         [FromQuery] DateTime? to = null,
+        [FromQuery] Guid? workspaceId = null,
         CancellationToken cancellationToken = default)
     {
         var fromDate = from ?? DateTime.UtcNow.AddDays(-7);
         var toDate = to ?? DateTime.UtcNow;
 
-        var summary = await _usageDataAccess.GetSummaryAsync(fromDate, toDate, cancellationToken);
+        var summary = await _usageDataAccess.GetSummaryAsync(fromDate, toDate, workspaceId, cancellationToken);
         return Ok(summary);
     }
 }

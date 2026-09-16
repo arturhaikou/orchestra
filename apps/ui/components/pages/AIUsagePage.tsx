@@ -133,7 +133,7 @@ const AIUsagePage: React.FC = () => {
     [selectedDays]
   );
 
-  const { records, summary, isLoading, error } = useAIUsage(from);
+  const { records, summary, isLoading, error } = useAIUsage(from, undefined, workspaceId);
 
   const allProviders = [...new Set(records.map(r => r.provider))].sort();
   const allModels = [...new Set(records.map(r => r.model))].sort();

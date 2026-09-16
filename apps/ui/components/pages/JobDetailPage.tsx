@@ -269,6 +269,7 @@ const AIUsageSection: React.FC<{ jobId: string }> = ({ jobId }) => {
   const totalNanoAiu = records.reduce((s, r) => s + (r.nanoAiu ?? 0), 0);
   const totalLinesAdded = records.reduce((s, r) => s + (r.linesAdded ?? 0), 0);
   const totalLinesRemoved = records.reduce((s, r) => s + (r.linesRemoved ?? 0), 0);
+  const totalFilesModified = records.reduce((s, r) => s + (r.filesModified != null ? parseInt(r.filesModified, 10) || 0 : 0), 0);
 
   if (!isLoading && records.length === 0) return null;
 
@@ -309,7 +310,7 @@ const AIUsageSection: React.FC<{ jobId: string }> = ({ jobId }) => {
               <div className="text-xs text-textMuted mb-1">Code Changes</div>
               <div className="font-mono text-text">
                 {totalLinesAdded > 0 || totalLinesRemoved > 0
-                  ? <><span className="text-emerald-400">+{totalLinesAdded}</span> / <span className="text-red-400">-{totalLinesRemoved}</span></>
+                  ? <><span className="text-emerald-400">+{totalLinesAdded}</span> / <span className="text-red-400">-{totalLinesRemoved}</span>{totalFilesModified > 0 && <span className="text-textMuted ml-1">({totalFilesModified} files)</span>}</>
                   : '—'}
               </div>
             </div>

@@ -11,6 +11,7 @@ export interface AIUsageRecord {
   id: string;
   jobId: string | null;
   agentId: string | null;
+  workspaceId: string | null;
   model: string;
   provider: number; // 0=CopilotCli, 1=AzureOpenAI, 2=Ollama
   inputTokens: number | null;
@@ -36,10 +37,11 @@ export interface AIUsageSummary {
   totalRecords: number;
 }
 
-export const getAIUsage = async (from?: Date, to?: Date): Promise<AIUsageRecord[]> => {
+export const getAIUsage = async (from?: Date, to?: Date, workspaceId?: string): Promise<AIUsageRecord[]> => {
   const params = new URLSearchParams();
   if (from) params.set('from', from.toISOString());
   if (to) params.set('to', to.toISOString());
+  if (workspaceId) params.set('workspaceId', workspaceId);
   const response = await fetch(`${API_BASE_URL}?${params}`, { headers: getAuthHeaders() });
   if (!response.ok) throw new Error('Failed to fetch AI usage');
   return response.json();
@@ -51,10 +53,11 @@ export const getAIUsageByJob = async (jobId: string): Promise<AIUsageRecord[]> =
   return response.json();
 };
 
-export const getAIUsageSummary = async (from?: Date, to?: Date): Promise<AIUsageSummary> => {
+export const getAIUsageSummary = async (from?: Date, to?: Date, workspaceId?: string): Promise<AIUsageSummary> => {
   const params = new URLSearchParams();
   if (from) params.set('from', from.toISOString());
   if (to) params.set('to', to.toISOString());
+  if (workspaceId) params.set('workspaceId', workspaceId);
   const response = await fetch(`${API_BASE_URL}/summary?${params}`, { headers: getAuthHeaders() });
   if (!response.ok) throw new Error('Failed to fetch AI usage summary');
   return response.json();

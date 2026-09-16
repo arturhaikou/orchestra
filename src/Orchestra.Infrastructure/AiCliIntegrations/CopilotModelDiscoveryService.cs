@@ -1,4 +1,4 @@
-using GitHub.Copilot.SDK;
+using GitHub.Copilot;
 using Orchestra.Application.AiCliIntegrations.DTOs;
 using Orchestra.Application.AiCliIntegrations.Interfaces;
 
@@ -17,8 +17,8 @@ public sealed class CopilotModelDiscoveryService : ICopilotModelDiscoveryService
         {
             GitHubToken = useLoggedInUser ? null : credential,
             UseLoggedInUser = useLoggedInUser,
-            Cwd = workingDirectory,
-            CliPath = cliPath
+            WorkingDirectory = workingDirectory,
+            Connection = RuntimeConnection.ForStdio(cliPath)
         });
 
         await client.StartAsync(cancellationToken);

@@ -85,8 +85,8 @@ const DashboardPage: React.FC = () => {
         getAgents(workspaceId),
         getJobs(workspaceId, undefined, 1, 200),
         getTickets(workspaceId, undefined, 100),
-        getAIUsage(from7d()),
-        getAIUsageSummary(from7d()),
+        getAIUsage(from7d(), undefined, workspaceId),
+        getAIUsageSummary(from7d(), undefined, workspaceId),
         getSkills(workspaceId),
         getWorkflowDefinitions(workspaceId),
       ]);

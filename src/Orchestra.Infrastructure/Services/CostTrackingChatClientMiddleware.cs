@@ -73,6 +73,7 @@ public sealed class CostTrackingChatClientMiddleware : IChatClient
                 provider: _provider,
                 jobId: _usageContext.JobId,
                 agentId: _usageContext.AgentId,
+                workspaceId: _usageContext.WorkspaceId,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
                 estimatedCostUsd: estimatedCost);

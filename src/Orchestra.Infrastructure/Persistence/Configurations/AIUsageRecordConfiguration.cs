@@ -28,7 +28,15 @@ public class AIUsageRecordConfiguration : IEntityTypeConfiguration<AIUsageRecord
         builder.Property(r => r.Initiator)
             .HasMaxLength(128);
 
+        builder.HasOne<Workspace>()
+            .WithMany()
+            .HasForeignKey(r => r.WorkspaceId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(r => r.CreatedAt);
         builder.HasIndex(r => r.JobId);
+        builder.HasIndex(r => new { r.WorkspaceId, r.CreatedAt })
+            .HasDatabaseName("IX_AIUsageRecords_WorkspaceId_CreatedAt");
     }
 }

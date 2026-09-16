@@ -7,6 +7,7 @@ public class AIUsageRecord
     public Guid Id { get; private set; }
     public Guid? JobId { get; private set; }
     public Guid? AgentId { get; private set; }
+    public Guid? WorkspaceId { get; private set; }
     public string Model { get; private set; } = string.Empty;
     public AIUsageProvider Provider { get; private set; }
     public long? InputTokens { get; private set; }
@@ -30,6 +31,7 @@ public class AIUsageRecord
         AIUsageProvider provider,
         Guid? jobId = null,
         Guid? agentId = null,
+        Guid? workspaceId = null,
         long? inputTokens = null,
         long? outputTokens = null,
         long? reasoningTokens = null,
@@ -48,6 +50,7 @@ public class AIUsageRecord
             Id = Guid.NewGuid(),
             JobId = jobId,
             AgentId = agentId,
+            WorkspaceId = workspaceId,
             Model = model,
             Provider = provider,
             InputTokens = inputTokens,

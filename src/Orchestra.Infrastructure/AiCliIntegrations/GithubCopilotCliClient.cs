@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
-using GitHub.Copilot.SDK;
+using GitHub.Copilot;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -42,19 +42,19 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         string? cliPath = null,
         string? reasoningEffort = null,
         AIUsageMetrics? metrics = null,
+        ILogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         var copilotClient = new CopilotClient(new CopilotClientOptions
         {
             GitHubToken = useLoggedInUser ? null : githubToken,
             UseLoggedInUser = useLoggedInUser,
-            Cwd = workingDirectory,
-            CliArgs = ["--autopilot"],
-            CliPath = cliPath
+            WorkingDirectory = workingDirectory,
+            Connection = RuntimeConnection.ForStdio(cliPath, ["--autopilot"])
         });
 
         await copilotClient.StartAsync(cancellationToken);
-        return new GithubCopilotCliClient(copilotClient, modelId, reasoningEffort, FullToolSet, metrics: metrics);
+        return new GithubCopilotCliClient(copilotClient, modelId, reasoningEffort, FullToolSet, logger, metrics);
     }
 
     public static async Task<GithubCopilotCliClient> CreateReadOnlyAsync(
@@ -65,19 +65,19 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         string? cliPath = null,
         string? reasoningEffort = null,
         AIUsageMetrics? metrics = null,
+        ILogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         var copilotClient = new CopilotClient(new CopilotClientOptions
         {
             GitHubToken = useLoggedInUser ? null : githubToken,
             UseLoggedInUser = useLoggedInUser,
-            Cwd = workingDirectory,
-            CliArgs = ["--autopilot"],
-            CliPath = cliPath
+            WorkingDirectory = workingDirectory,
+            Connection = RuntimeConnection.ForStdio(cliPath, ["--autopilot"])
         });
 
         await copilotClient.StartAsync(cancellationToken);
-        return new GithubCopilotCliClient(copilotClient, modelId, reasoningEffort, ReadOnlyToolSet, metrics: metrics);
+        return new GithubCopilotCliClient(copilotClient, modelId, reasoningEffort, ReadOnlyToolSet, logger, metrics);
     }
 
     public AIAgent AsAgent(string? instructions, string name, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null)
@@ -121,16 +121,84 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         var config = BuildSessionConfig(instructions, name, _allowedTools, customTools, skillDirectories, skillNames);
         var toolStartTimes = new ConcurrentDictionary<string, (string ToolName, Stopwatch Timer)>();
 
-        await using var session = await _copilotClient.CreateSessionAsync(config, cancellationToken);
+        var session = await _copilotClient.CreateSessionAsync(config, cancellationToken);
+        var subscription = session.On<SessionEvent>(evt => HandleSessionEvent(
+            evt,
+            stepWriter,
+            jobId,
+            workspaceId,
+            toolStartTimes,
+            usageDataAccess,
+            _metrics,
+            agentId,
+            _logger,
+            cancellationToken));
 
-        using var _ = session.On(evt => HandleSessionEvent(evt, stepWriter, jobId, workspaceId, toolStartTimes, usageDataAccess, _metrics, agentId, _logger, cancellationToken));
+        var usageMetrics = null as dynamic;
+        try
+        {
+            var response = await session.SendAndWaitAsync(
+                new MessageOptions { Prompt = prompt },
+                timeout: TimeSpan.FromMinutes(120),
+                cancellationToken: cancellationToken);
 
-        var response = await session.SendAndWaitAsync(
-            new MessageOptions { Prompt = prompt },
-            timeout: TimeSpan.FromMinutes(120),
-            cancellationToken: cancellationToken);
+            // Capture code-change metrics while the session is still alive (idle after turn).
+            // GetMetricsAsync must be called before DisposeAsync() closes the RPC channel.
+            if (usageDataAccess is not null)
+            {
+#pragma warning disable GHCP001
+                _logger?.LogInformation("[CopilotMetrics] Calling GetMetricsAsync for job={JobId}", jobId);
+                try
+                {
+                    usageMetrics = await session.Rpc.Usage.GetMetricsAsync(cancellationToken);
+                    string metricsType = (usageMetrics?.GetType()?.FullName as string) ?? "null";
+                    string codeChangesSummary = usageMetrics?.CodeChanges is null
+                        ? "null"
+                        : (string)$"LinesAdded={usageMetrics?.CodeChanges?.LinesAdded} LinesRemoved={usageMetrics?.CodeChanges?.LinesRemoved} FilesModifiedCount={usageMetrics?.CodeChanges?.FilesModifiedCount}";
+                    _logger?.LogInformation("[CopilotMetrics] GetMetricsAsync returned. Type={Type} CodeChanges={CodeChanges}", metricsType, codeChangesSummary);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "[CopilotMetrics] GetMetricsAsync threw for job={JobId}: {Message}", jobId, ex.Message);
+                }
+#pragma warning restore GHCP001
+            }
+            else
+            {
+                _logger?.LogWarning("[CopilotMetrics] usageDataAccess is null — skipping metrics fetch for job={JobId}", jobId);
+            }
 
-        return response?.Data.Content;
+            return response?.Data.Content;
+        }
+        finally
+        {
+            try
+            {
+                await session.DisposeAsync();
+            }
+            finally
+            {
+                subscription.Dispose();
+            }
+
+            if (usageMetrics is not null && usageDataAccess is not null)
+            {
+                _logger?.LogInformation("[CopilotMetrics] Persisting code-change record for job={JobId}", jobId);
+                try
+                {
+                    PersistCodeChangeMetrics(usageMetrics, usageDataAccess, _modelId, jobId, workspaceId, agentId, _logger);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "[CopilotMetrics] PersistCodeChangeMetrics threw for job={JobId}: {Message}", jobId, ex.Message);
+                }
+            }
+            else
+            {
+                _logger?.LogInformation("[CopilotMetrics] Skip persist — usageMetrics={MetricsNull} usageDataAccess={AccessNull} job={JobId}",
+                    usageMetrics is null, usageDataAccess is null, jobId);
+            }
+        }
     }
 
     private SessionConfig BuildSessionConfig(string? instructions, string name, IList<string> tools, IReadOnlyList<AIFunction>? customTools = null, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null)
@@ -163,7 +231,7 @@ public sealed class GithubCopilotCliClient : IAiCliClient
 
         if (customTools?.Count > 0)
         {
-            config.Tools = customTools.ToList();
+            config.Tools = customTools.ToArray();
             foreach (var toolName in customTools.Select(t => t.Name).ToList()){
                 agentConfig.Tools.Add(toolName);
             }
@@ -202,11 +270,7 @@ public sealed class GithubCopilotCliClient : IAiCliClient
                 break;
 
             case AssistantUsageEvent usageEvt when usageDataAccess is not null:
-                HandleAssistantUsage(usageEvt, usageDataAccess, metrics, jobId, agentId, logger, cancellationToken);
-                break;
-
-            case SessionShutdownEvent shutdownEvt when usageDataAccess is not null:
-                HandleSessionShutdown(shutdownEvt, usageDataAccess, jobId, agentId, logger, cancellationToken);
+                HandleAssistantUsage(usageEvt, usageDataAccess, metrics, jobId, workspaceId, agentId, logger, cancellationToken);
                 break;
 
             case SessionUsageInfoEvent usageInfoEvt when usageDataAccess is not null:
@@ -284,11 +348,46 @@ public sealed class GithubCopilotCliClient : IAiCliClient
             TaskScheduler.Default);
 
 #pragma warning disable GHCP001
+    private static void PersistCodeChangeMetrics(
+        dynamic usageMetrics,
+        IAIUsageDataAccess usageDataAccess,
+        string? modelId,
+        Guid jobId,
+        Guid workspaceId,
+        Guid? agentId,
+        ILogger? logger)
+    {
+        var codeChanges = usageMetrics?.CodeChanges;
+        string codeChangesPresent = codeChanges is null ? "null" : "present";
+        logger?.LogInformation("[CopilotMetrics] PersistCodeChangeMetrics: codeChanges={CodeChanges}", codeChangesPresent);
+        if (codeChanges is null) return;
+
+        int linesAdded = Convert.ToInt32(codeChanges.LinesAdded);
+        int linesRemoved = Convert.ToInt32(codeChanges.LinesRemoved);
+        int filesModifiedCount = Convert.ToInt32(codeChanges.FilesModifiedCount);
+        logger?.LogInformation("[CopilotMetrics] Storing: LinesAdded={LinesAdded} LinesRemoved={LinesRemoved} FilesModified={FilesModified} model={Model}", linesAdded, linesRemoved, filesModifiedCount, modelId);
+
+        var record = AIUsageRecord.Create(
+            model: modelId ?? "unknown",
+            provider: AIUsageProvider.CopilotCli,
+            jobId: jobId,
+            agentId: agentId,
+            workspaceId: workspaceId,
+            linesAdded: linesAdded,
+            linesRemoved: linesRemoved,
+            filesModified: filesModifiedCount > 0 ? filesModifiedCount.ToString() : null);
+
+        // Use CancellationToken.None — the caller's token may be cancelled by the time finally runs.
+        FireAndForgetUsage(usageDataAccess.CreateAsync(record, CancellationToken.None), logger);
+    }
+#pragma warning restore GHCP001
+
     private static void HandleAssistantUsage(
         AssistantUsageEvent evt,
         IAIUsageDataAccess usageDataAccess,
         AIUsageMetrics? metrics,
         Guid jobId,
+        Guid workspaceId,
         Guid? agentId,
         ILogger? logger,
         CancellationToken cancellationToken)
@@ -299,14 +398,16 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         var model = data.Model ?? "unknown";
         long? inputTokens = data.InputTokens.HasValue ? (long)data.InputTokens.Value : null;
         long? outputTokens = data.OutputTokens.HasValue ? (long)data.OutputTokens.Value : null;
-        long? durationMs = (long)data.Duration;
+        long? durationMs = data.Duration.GetValueOrDefault().Milliseconds;
         var estimatedCostUsd = ModelPricing.EstimateCost(model, inputTokens, outputTokens);
 
+#pragma warning disable GHCP001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
         var record = AIUsageRecord.Create(
             model: model,
             provider: AIUsageProvider.CopilotCli,
             jobId: jobId,
             agentId: agentId,
+            workspaceId: workspaceId,
             inputTokens: inputTokens,
             outputTokens: outputTokens,
             reasoningTokens: data.ReasoningTokens.HasValue ? (long)data.ReasoningTokens.Value : null,
@@ -316,40 +417,11 @@ public sealed class GithubCopilotCliClient : IAiCliClient
             estimatedCostUsd: estimatedCostUsd,
             apiCallDurationMs: durationMs,
             initiator: data.Initiator);
+#pragma warning restore GHCP001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
         FireAndForgetUsage(usageDataAccess.CreateAsync(record, cancellationToken), logger);
         metrics?.Record(model, AIUsageProvider.CopilotCli, inputTokens, outputTokens, durationMs, estimatedCostUsd);
     }
-
-    private static void HandleSessionShutdown(
-        SessionShutdownEvent evt,
-        IAIUsageDataAccess usageDataAccess,
-        Guid jobId,
-        Guid? agentId,
-        ILogger? logger,
-        CancellationToken cancellationToken)
-    {
-        var data = evt.Data;
-        if (data is null) return;
-
-        var codeChanges = data.CodeChanges;
-        string? filesModifiedJson = null;
-        if (codeChanges?.FilesModified is { Length: > 0 } files)
-            filesModifiedJson = JsonSerializer.Serialize(files);
-
-        var record = AIUsageRecord.Create(
-            model: data.CurrentModel ?? "unknown",
-            provider: AIUsageProvider.CopilotCli,
-            jobId: jobId,
-            agentId: agentId,
-            nanoAiu: data.TotalNanoAiu,
-            linesAdded: codeChanges is not null ? (int)codeChanges.LinesAdded : null,
-            linesRemoved: codeChanges is not null ? (int)codeChanges.LinesRemoved : null,
-            filesModified: filesModifiedJson);
-
-        FireAndForgetUsage(usageDataAccess.CreateAsync(record, cancellationToken), logger);
-    }
-#pragma warning restore GHCP001
 
     private static void HandleSessionUsageInfo(
         SessionUsageInfoEvent evt,
@@ -373,4 +445,3 @@ public sealed class GithubCopilotCliClient : IAiCliClient
     public async ValueTask DisposeAsync()
         => await _copilotClient.DisposeAsync();
 }
-

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { AIUsageRecord, AIUsageSummary, getAIUsage, getAIUsageSummary } from '../services/aiUsageService';
 import { onAIUsageUpdated } from '../services/signalRService';
 
-export const useAIUsage = (from?: Date, to?: Date) => {
+export const useAIUsage = (from?: Date, to?: Date, workspaceId?: string) => {
   const [records, setRecords] = useState<AIUsageRecord[]>([]);
   const [summary, setSummary] = useState<AIUsageSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -12,8 +12,8 @@ export const useAIUsage = (from?: Date, to?: Date) => {
     try {
       setIsLoading(true);
       const [recs, sum] = await Promise.all([
-        getAIUsage(from, to),
-        getAIUsageSummary(from, to),
+        getAIUsage(from, to, workspaceId),
+        getAIUsageSummary(from, to, workspaceId),
       ]);
       setRecords(recs);
       setSummary(sum);
@@ -23,7 +23,7 @@ export const useAIUsage = (from?: Date, to?: Date) => {
     } finally {
       setIsLoading(false);
     }
-  }, [from?.toISOString(), to?.toISOString()]);
+  }, [from?.toISOString(), to?.toISOString(), workspaceId]);
 
   useEffect(() => {
     fetchAll();

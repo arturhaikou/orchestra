@@ -141,11 +141,17 @@ namespace Orchestra.Infrastructure.Migrations
                     b.Property<long?>("ReasoningTokens")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("JobId");
+
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("IX_AIUsageRecords_WorkspaceId_CreatedAt");
 
                     b.ToTable("AIUsageRecords", (string)null);
                 });
@@ -1449,6 +1455,14 @@ namespace Orchestra.Infrastructure.Migrations
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Orchestra.Domain.Entities.AIUsageRecord", b =>
+                {
+                    b.HasOne("Orchestra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Orchestra.Domain.Entities.Agent", b =>

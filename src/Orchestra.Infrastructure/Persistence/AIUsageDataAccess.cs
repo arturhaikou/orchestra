@@ -24,12 +24,13 @@ public class AIUsageDataAccess : IAIUsageDataAccess
         return record.Id;
     }
 
-    public async Task<IReadOnlyList<AIUsageRecord>> GetByDateRangeAsync(DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<AIUsageRecord>> GetByDateRangeAsync(DateTime from, DateTime to, Guid? workspaceId = null, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         return await context.AIUsageRecords
             .AsNoTracking()
             .Where(r => r.CreatedAt >= from && r.CreatedAt <= to)
+            .Where(r => workspaceId == null || r.WorkspaceId == workspaceId)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(cancellationToken);
     }
@@ -53,12 +54,13 @@ public class AIUsageDataAccess : IAIUsageDataAccess
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<AIUsageSummary> GetSummaryAsync(DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    public async Task<AIUsageSummary> GetSummaryAsync(DateTime from, DateTime to, Guid? workspaceId = null, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var records = await context.AIUsageRecords
             .AsNoTracking()
             .Where(r => r.CreatedAt >= from && r.CreatedAt <= to)
+            .Where(r => workspaceId == null || r.WorkspaceId == workspaceId)
             .ToListAsync(cancellationToken);
 
         return new AIUsageSummary(
