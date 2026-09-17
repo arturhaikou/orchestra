@@ -60,5 +60,9 @@ export const useAIUsageByJob = (jobId: string) => {
     fetchRecords();
   }, [fetchRecords]);
 
+  useEffect(() => {
+    return onAIUsageUpdated(() => fetchRecords());
+  }, [fetchRecords]);
+
   return { records, isLoading, error };
 };
