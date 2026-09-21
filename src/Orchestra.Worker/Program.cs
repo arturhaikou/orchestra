@@ -34,6 +34,7 @@ builder.Services.AddHostedService<AgentExecutionWorker>();
 
 // Register job resumption and session recovery services
 builder.Services.AddHostedService<JobResumeCoordinator>();
+builder.Services.AddHostedService<JobFollowUpCoordinator>();
 builder.Services.AddHostedService<AgentSessionRecoveryService>();
 
 var host = builder.Build();

@@ -49,4 +49,14 @@ public interface IAgentRuntimeService
         Guid questionId,
         string answersJson,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resumes a Completed or Failed job with a user-supplied follow-up message,
+    /// continuing on the same job ID. For API agents, restores the conversation
+    /// snapshot saved at completion. For CLI agents, builds a continuation prompt.
+    /// </summary>
+    Task ExecuteFollowUpAsync(
+        Guid jobId,
+        string message,
+        CancellationToken cancellationToken = default);
 }

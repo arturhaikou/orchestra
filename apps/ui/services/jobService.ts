@@ -37,3 +37,12 @@ export const cancelJob = async (jobId: string): Promise<void> => {
   if (!response.ok && response.status !== 409) throw new Error('Failed to cancel job');
   triggerQuestionsRefresh();
 };
+
+export const sendJobMessage = async (jobId: string, content: string): Promise<void> => {
+  const response = await fetch(`${API_BASE_URL}/${jobId}/messages`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ content }),
+  });
+  if (!response.ok) throw new Error('Failed to send follow-up message');
+};

@@ -36,6 +36,13 @@ public interface IJobService
     Task<bool> CancelJobAsync(Guid jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Transitions a Completed or Failed job back to Running for a follow-up execution.
+    /// Clears FinalResponse and ErrorMessage so the follow-up can overwrite them.
+    /// Throws InvalidOperationException if the job is not in a continuable state.
+    /// </summary>
+    Task MarkJobContinuingAsync(Guid jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Creates a parent workflow job that tracks the overall state of a workflow execution.
     /// </summary>
     Task<Guid> CreateWorkflowJobAsync(

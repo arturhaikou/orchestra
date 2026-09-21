@@ -11,6 +11,7 @@ import { useAIUsageByJob } from '../../hooks/useAIUsage';
 import { PROVIDER_LABELS } from '../../services/aiUsageService';
 import JobStatusBadge from '../jobs/JobStatusBadge';
 import SubAgentCallNode from '../jobs/SubAgentCallNode';
+import InlineJobMessage from '../jobs/InlineJobMessage';
 import { buildExecutionTree } from '../../utils/executionTree';
 
 const stepIcon: Record<JobStepType, React.ReactNode> = {
@@ -156,8 +157,10 @@ const JobDetailPage: React.FC = () => {
   const { job, isLoading, error, refetch } = useJobDetail(jobId!);
   const isSignalRReady = useSignalRReady();
   const [cancelling, setCancelling] = useState(false);
+  const [followUpOpen, setFollowUpOpen] = useState(false);
 
   const isStoppable = job?.status === 'Running' || job?.status === 'WaitingForInput';
+  const isTerminal = job?.status === 'Completed' || job?.status === 'Failed';
 
   const handleStop = async () => {
     if (!job) return;
@@ -212,8 +215,25 @@ const JobDetailPage: React.FC = () => {
             </button>
           )}
           <JobStatusBadge status={job.status} />
+          {isTerminal && (
+            <button
+              onClick={() => setFollowUpOpen(true)}
+              title="Send a follow-up message"
+              className="text-textMuted hover:text-indigo-400 transition-colors"
+            >
+              <MessageSquare className="w-5 h-5" />
+            </button>
+          )}
         </div>
       </div>
+
+      {followUpOpen && (
+        <InlineJobMessage
+          jobId={job.id}
+          onSent={() => { refetch(); setFollowUpOpen(false); }}
+          onClose={() => setFollowUpOpen(false)}
+        />
+      )}
 
       <InitialContextSection initialPrompt={job.initialPrompt} />
 

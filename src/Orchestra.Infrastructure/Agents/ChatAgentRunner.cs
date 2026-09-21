@@ -151,19 +151,15 @@ public class ChatAgentRunner : IChatAgentRunner
 
             var response = await agentWithMiddleware.RunAsync(await BuildChatMessageAsync(message, images, cancellationToken), session: agentSession, cancellationToken: cancellationToken);
 
-            if (jobTracking.SuspendedQuestionId is not null)
-            {
+
 #pragma warning disable MAAI001
-                var serialized = await agent.SerializeSessionAsync(agentSession, cancellationToken: cancellationToken);
+            var serialized = await agent.SerializeSessionAsync(agentSession, cancellationToken: cancellationToken);
 #pragma warning restore MAAI001
-
-                var snapshot = AgentConversationSnapshot.Create(
-                    jobTracking.JobId,
-                    agentEntity.Id,
-                    serialized.ToString());
-
-                await _snapshotRepository.SaveAsync(snapshot, cancellationToken);
-            }
+            var snapshot = AgentConversationSnapshot.Create(
+                jobTracking.JobId,
+                agentEntity.Id,
+                serialized.ToString());
+            await _snapshotRepository.SaveAsync(snapshot, cancellationToken);
 
             return response.GetFinalText();
         }

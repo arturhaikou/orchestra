@@ -296,6 +296,16 @@ public class JobService : IJobService
         }
     }
 
+    public async Task MarkJobContinuingAsync(Guid jobId, CancellationToken cancellationToken = default)
+    {
+        var job = await _jobDataAccess.GetByIdAsync(jobId, cancellationToken)
+            ?? throw new InvalidOperationException($"Job {jobId} not found.");
+
+        job.MarkContinuing();
+        await _jobDataAccess.UpdateAsync(job, cancellationToken);
+        await _notificationService.NotifyJobStatusChangedAsync(job.WorkspaceId, jobId, JobStatus.Running, cancellationToken);
+    }
+
     public async Task<Guid> CreateWorkflowJobAsync(
         Guid workspaceId,
         string workflowName,

@@ -78,6 +78,18 @@ public class Job
         CompletedAt = DateTime.UtcNow;
     }
 
+    public void MarkContinuing()
+    {
+        if (Status is not (JobStatus.Completed or JobStatus.Failed))
+            throw new InvalidOperationException($"Cannot continue job {Id} in status {Status}.");
+
+        Status = JobStatus.Running;
+        FinalResponse = null;
+        ErrorMessage = null;
+        StartedAt = DateTime.UtcNow;
+        CompletedAt = null;
+    }
+
     public void SetParent(Guid parentJobId)
     {
         ParentJobId = parentJobId;

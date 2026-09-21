@@ -496,6 +496,171 @@ public class AgentRuntimeService : IAgentRuntimeService
         }
     }
 
+    /// <inheritdoc/>
+    public async Task ExecuteFollowUpAsync(
+        Guid jobId,
+        string message,
+        CancellationToken cancellationToken = default)
+    {
+        var job = await _jobDataAccess.GetByIdAsync(jobId, cancellationToken)
+            ?? throw new InvalidOperationException($"Job {jobId} not found.");
+
+        if (job.Status is not (JobStatus.Completed or JobStatus.Failed))
+            return;
+
+        var agentEntity = await _agentDataAccess.GetByIdAsync(job.AgentId, cancellationToken)
+            ?? throw new InvalidOperationException($"Agent {job.AgentId} not found.");
+
+        if (IsCliAgent(agentEntity))
+        {
+            var continuationPrompt = BuildCliContinuationPrompt(job, message);
+
+            bool isReadOnly;
+            if (agentEntity.TemplateIdentifier is null)
+                isReadOnly = false;
+            else
+            {
+                var template = _templateRegistry.GetByIdentifier(agentEntity.TemplateIdentifier);
+                isReadOnly = template?.IsReadOnlyCli ?? true;
+            }
+
+            var maxSequenceCli = await _jobDataAccess.GetMaxSequenceAsync(jobId, cancellationToken);
+            _jobStepWriter.InitializeSequence(maxSequenceCli);
+
+            await _jobService.MarkJobContinuingAsync(jobId, cancellationToken);
+
+            using var userCts = new CancellationTokenSource();
+            using var combinedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, userCts.Token);
+            _cancellationRegistry.Register(jobId, userCts);
+
+            try
+            {
+                var result = await ExecuteCliAgentWithTrackingAsync(
+                    agentEntity, continuationPrompt, isReadOnly,
+                    jobId, job.WorkspaceId, combinedCts.Token);
+
+                await _jobService.UpdateJobStatusAsync(
+                    jobId, JobStatus.Completed, finalResponse: result, cancellationToken: cancellationToken);
+            }
+            catch (OperationCanceledException) when (userCts.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                await _jobService.UpdateJobStatusAsync(
+                    jobId, JobStatus.Failed, errorMessage: ex.Message, cancellationToken: CancellationToken.None);
+                throw;
+            }
+            finally
+            {
+                _cancellationRegistry.Unregister(jobId);
+            }
+        }
+        else
+        {
+            var snapshot = await _snapshotRepository.GetByJobAndAgentAsync(jobId, agentEntity.Id, cancellationToken);
+
+            await _jobService.MarkJobContinuingAsync(jobId, cancellationToken);
+
+            var chatClient = await _chatClientResolver.ResolveAsync(
+                agentEntity.WorkspaceId, agentEntity.Model!, cancellationToken);
+
+            var maxSequence = await _jobDataAccess.GetMaxSequenceAsync(jobId, cancellationToken);
+            _jobStepWriter.InitializeSequence(maxSequence);
+
+            using var userCts = new CancellationTokenSource();
+            using var combinedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, userCts.Token);
+            _cancellationRegistry.Register(jobId, userCts);
+
+            var jobTracking = new JobTrackingContext(_jobStepWriter, jobId, job.WorkspaceId, job.WorkflowExecutionId, combinedCts.Token);
+
+            var aiFunctions = await _toolRetrieverService.GetAgentToolsAsync(
+                job.AgentId, agentEntity.Model, agentEntity.ProjectPrinciples,
+                jobTracking: jobTracking,
+                cancellationToken);
+
+            object? session = null;
+            if (snapshot is not null)
+            {
+#pragma warning disable MAAI001
+                var chatClientForDeserialization = chatClient
+                    .AsAIAgent(new ChatClientAgentOptions
+                    {
+                        Name = agentEntity.Name,
+                        ChatOptions = new ChatOptions
+                        {
+                            Instructions = agentEntity.CustomInstructions ?? agentEntity.ProjectPrinciples,
+                            Tools = aiFunctions.Cast<AITool>().ToList()
+                        }
+                    })
+                    .AsBuilder()
+                    .UseOpenTelemetry(sourceName: "Experimental.Microsoft.Agents.AI")
+                    .Build();
+
+                session = await chatClientForDeserialization.DeserializeSessionAsync(
+                    System.Text.Json.JsonDocument.Parse(snapshot.SerializedSessionJson).RootElement,
+                    cancellationToken: cancellationToken);
+#pragma warning restore MAAI001
+            }
+
+            var followUpMessage = $"User follow-up: {message}";
+
+            try
+            {
+                var response = await _chatAgentRunner.RunAsync(
+                    chatClient,
+                    agentEntity,
+                    aiFunctions.ToList(),
+                    followUpMessage,
+                    null,
+                    jobTracking,
+                    session: session,
+                    cancellationToken: combinedCts.Token);
+
+                if (jobTracking.SuspendedQuestionId is not null)
+                    await _jobService.SuspendJobAsync(
+                        jobId, jobTracking.SuspendedQuestionId.Value, cancellationToken);
+                else
+                    await _jobService.UpdateJobStatusAsync(
+                        jobId, JobStatus.Completed, finalResponse: response, cancellationToken: cancellationToken);
+            }
+            catch (OperationCanceledException) when (userCts.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                await _jobService.UpdateJobStatusAsync(
+                    jobId, JobStatus.Failed, errorMessage: ex.Message, cancellationToken: CancellationToken.None);
+                throw;
+            }
+            finally
+            {
+                _cancellationRegistry.Unregister(jobId);
+            }
+        }
+    }
+
+    private static string BuildCliContinuationPrompt(Orchestra.Domain.Entities.Job job, string message)
+    {
+        const int maxPromptLength = 2000;
+        const int maxResultLength = 4000;
+
+        var initialPrompt = job.InitialPrompt.Length > maxPromptLength
+            ? job.InitialPrompt[..maxPromptLength] + "... [truncated]"
+            : job.InitialPrompt;
+
+        var previousResult = (job.FinalResponse ?? job.ErrorMessage ?? "(no output)");
+        if (previousResult.Length > maxResultLength)
+            previousResult = previousResult[..maxResultLength] + "... [truncated]";
+
+        return $"""
+            [Original task]
+            {initialPrompt}
+
+            [Previous result]
+            {previousResult}
+
+            [Follow-up instruction]
+            {message}
+            """;
+    }
+
     private string BuildCompositeTicketId(Ticket ticket)
     {
         return (ticket.IntegrationId.HasValue && !string.IsNullOrEmpty(ticket.ExternalTicketId))
