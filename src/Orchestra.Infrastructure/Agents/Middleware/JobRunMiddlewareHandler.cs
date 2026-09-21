@@ -2,6 +2,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Domain.Enums;
+using Orchestra.Infrastructure.Agents;
 
 namespace Orchestra.Infrastructure.Agents.Middleware;
 
@@ -43,7 +44,7 @@ public class JobRunMiddlewareHandler
                 _jobId,
                 _workspaceId,
                 JobStepType.AgentCompleted,
-                content: response.Text,
+                content: response.GetFinalText(),
                 cancellationToken: cancellationToken);
 
             return response;

@@ -30,17 +30,23 @@ public class JobChatClientMiddlewareHandler
             options,
             cancellationToken);
 
-        var assistantMessages = response.Messages
-            .Where(m => m.Role == ChatRole.Assistant && !string.IsNullOrEmpty(m.Text));
-
-        foreach (var msg in assistantMessages)
+        // Only write ThinkingMessages for intermediate calls that produce tool calls.
+        // Final-answer calls (no FunctionCallContent) are captured by AgentCompleted.
+        bool hasToolCalls = response.Messages.Any(m => m.Contents.OfType<FunctionCallContent>().Any());
+        if (hasToolCalls)
         {
-            await _stepWriter.WriteAsync(
-                _jobId,
-                _workspaceId,
-                JobStepType.ThinkingMessage,
-                content: msg.Text,
-                cancellationToken: cancellationToken);
+            var assistantMessages = response.Messages
+                .Where(m => m.Role == ChatRole.Assistant && !string.IsNullOrEmpty(m.Text));
+
+            foreach (var msg in assistantMessages)
+            {
+                await _stepWriter.WriteAsync(
+                    _jobId,
+                    _workspaceId,
+                    JobStepType.ThinkingMessage,
+                    content: msg.Text,
+                    cancellationToken: cancellationToken);
+            }
         }
 
         return response;

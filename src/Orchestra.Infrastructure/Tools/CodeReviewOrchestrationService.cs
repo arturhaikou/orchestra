@@ -6,6 +6,7 @@ using Orchestra.Application.CodeReview.Models;
 using Orchestra.Application.Common.Interfaces;
 using Orchestra.Domain.Entities;
 using Orchestra.Domain.Enums;
+using Orchestra.Infrastructure.Agents;
 using Orchestra.Infrastructure.Integrations.Providers.GitHub;
 using Orchestra.Infrastructure.Integrations.Providers.GitLab;
 using Orchestra.Infrastructure.Tools.Services;
@@ -238,7 +239,7 @@ public class CodeReviewOrchestrationService : ICodeReviewOrchestrationService
                 tools: subAgentFunctions.ToArray());
 
             var response = await subAgent.RunAsync(subAgentContext, cancellationToken: cancellationToken);
-            var responseText = response.Text ?? string.Empty;
+            var responseText = response.GetFinalText() ?? string.Empty;
 
             _logger.LogInformation(
                 "Code review sub-agent completed: providerType={ProviderType} prOrMrNumber={PrMrNumber} workspaceId={WorkspaceId}",

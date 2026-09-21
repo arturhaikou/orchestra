@@ -165,12 +165,12 @@ public class ChatAgentRunner : IChatAgentRunner
                 await _snapshotRepository.SaveAsync(snapshot, cancellationToken);
             }
 
-            return response.Text;
+            return response.GetFinalText();
         }
         else
         {
             var response = await agent.RunAsync(await BuildChatMessageAsync(message, images, cancellationToken), cancellationToken: cancellationToken);
-            return response.Text;
+            return response.GetFinalText();
         }
     }
 

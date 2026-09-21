@@ -304,7 +304,7 @@ public class AgentRuntimeService : IAgentRuntimeService
 
             var aiAgent = client.AsReadOnlyAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
             var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
-            return response.Text ?? "Agent completed execution (no response text)";
+            return response.GetFinalText() ?? "Agent completed execution (no response text)";
         }
         else
         {
@@ -313,7 +313,7 @@ public class AgentRuntimeService : IAgentRuntimeService
 
             var aiAgent = client.AsAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
             var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
-            return response.Text ?? "Agent completed execution (no response text)";
+            return response.GetFinalText() ?? "Agent completed execution (no response text)";
         }
     }
 
