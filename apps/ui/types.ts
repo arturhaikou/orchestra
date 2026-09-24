@@ -270,6 +270,7 @@ export interface WorkflowStep {
   condition?: string | null;
   trueNextStepId?: string | null;
   falseNextStepId?: string | null;
+  maxRetries?: number | null;
 }
 
 export interface WorkflowDefinition {

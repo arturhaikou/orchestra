@@ -264,16 +264,18 @@ public sealed class WorkspaceProviderService : IWorkspaceProviderService
         var config = await _repository.GetByWorkspaceIdAsync(workspaceId, cancellationToken);
         if (config is null)
         {
-            throw new InvalidOperationException(
-                $"No AI provider configuration found for workspace {workspaceId}.");
+            // Upsert: if no config exists (e.g., workspace started with a CLI-only provider like GitHub Copilot),
+            // create a new one. Otherwise update the existing config.
+            config = AIProviderConfiguration.Create(workspaceId, providerType, encryptedEndpoint, encryptedApiKey, defaultModelId);
+            await _repository.AddAsync(config, cancellationToken);
         }
-
-        // Update() sets ProviderType, Endpoint, ApiKey, and DefaultModelId atomically.
-        // Passing defaultModelId here replaces any stale value left from the previous provider.
-        config.Update(providerType, encryptedEndpoint, encryptedApiKey, defaultModelId);
-
-        // Stage the config mutation — do NOT call SaveChangesAsync here.
-        await _repository.UpdateAsync(config, cancellationToken);
+        else
+        {
+            // Update() sets ProviderType, Endpoint, ApiKey, and DefaultModelId atomically.
+            // Passing defaultModelId here replaces any stale value left from the previous provider.
+            config.Update(providerType, encryptedEndpoint, encryptedApiKey, defaultModelId);
+            await _repository.UpdateAsync(config, cancellationToken);
+        }
 
         // ── Step 5: Commit the mutation atomically ────────────────────────────
         await _workspaceDataAccess.SaveChangesAsync(cancellationToken);

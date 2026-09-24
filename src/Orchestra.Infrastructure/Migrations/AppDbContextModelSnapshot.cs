@@ -1304,6 +1304,9 @@ namespace Orchestra.Infrastructure.Migrations
                     b.Property<string>("InstructionOverride")
                         .HasColumnType("text");
 
+                    b.Property<int?>("MaxRetries")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Order")
                         .HasColumnType("integer");
 
@@ -1347,6 +1350,9 @@ namespace Orchestra.Infrastructure.Migrations
 
                     b.Property<string>("Output")
                         .HasColumnType("text");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("timestamp with time zone");

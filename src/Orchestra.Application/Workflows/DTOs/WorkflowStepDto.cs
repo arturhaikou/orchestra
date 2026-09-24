@@ -12,5 +12,6 @@ public record WorkflowStepDto(
     string StepType = "Agent",
     string? Condition = null,
     Guid? TrueNextStepId = null,
-    Guid? FalseNextStepId = null
+    Guid? FalseNextStepId = null,
+    int? MaxRetries = null
 );

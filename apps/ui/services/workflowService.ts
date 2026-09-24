@@ -40,6 +40,7 @@ export interface CreateWorkflowStepPayload {
   condition?: string | null;
   trueNextClientId?: string | null;
   falseNextClientId?: string | null;
+  maxRetries?: number | null;
 }
 
 export interface CreateWorkflowPayload {

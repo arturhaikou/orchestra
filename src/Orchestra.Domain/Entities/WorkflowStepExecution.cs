@@ -12,6 +12,7 @@ public class WorkflowStepExecution
     public DateTime StartedAt { get; private set; }
     public DateTime? CompletedAt { get; private set; }
     public string? Output { get; private set; }
+    public int RetryCount { get; private set; }
 
     private WorkflowStepExecution() { }
 
@@ -38,6 +39,10 @@ public class WorkflowStepExecution
         Output = output;
         CompletedAt = DateTime.UtcNow;
     }
+
+    public void IncrementRetry() => RetryCount++;
+
+    public void UpdateOutput(string? output) => Output = output;
 
     public void MarkFailed()
     {

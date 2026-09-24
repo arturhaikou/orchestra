@@ -17,7 +17,8 @@ public record CreateWorkflowStepRequest(
     string? Type = null,
     string? Condition = null,
     string? TrueNextClientId = null,
-    string? FalseNextClientId = null
+    string? FalseNextClientId = null,
+    int? MaxRetries = null
 );
 
 public record UpdateWorkflowDefinitionRequest(

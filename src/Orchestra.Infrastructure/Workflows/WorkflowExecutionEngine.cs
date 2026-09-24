@@ -493,7 +493,79 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         workflowExecution.AdvanceToStep(nextStep.Order);
         await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
 
-        await ExecuteStepAsync(workflowExecution, steps, nextStep.Order, previousOutput, cancellationToken);
+        // Detect loopback: step already has a job execution in this workflow run
+        var allExecutions = await _executionRepository.GetStepExecutionsByExecutionIdAsync(workflowExecution.Id, cancellationToken);
+        var existingExecution = allExecutions.FirstOrDefault(e => e.StepIndex == nextStep.Order && e.JobId.HasValue);
+
+        if (existingExecution != null)
+        {
+            // Loopback path: check retry limit before proceeding
+            if (step.MaxRetries.HasValue && existingExecution.RetryCount >= step.MaxRetries.Value)
+            {
+                _logger.LogWarning(
+                    "Maximum retries ({MaxRetries}) reached for step {StepOrder} in workflow execution {ExecutionId}",
+                    step.MaxRetries.Value, nextStep.Order, workflowExecution.Id);
+                await FailWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+
+            // Continue the existing job via follow-up (preserves chat context, uses CLI continuation prompt)
+            await _agentRuntimeService.ExecuteFollowUpAsync(existingExecution.JobId!.Value, previousOutput ?? string.Empty, cancellationToken);
+
+            var retriedJob = await _jobService.GetJobAsync(existingExecution.JobId.Value, cancellationToken);
+            var retriedOutput = retriedJob?.FinalResponse;
+
+            existingExecution.IncrementRetry();
+            existingExecution.UpdateOutput(retriedOutput);
+            await _executionRepository.UpdateStepExecutionAsync(existingExecution, cancellationToken);
+
+            await _notificationService.NotifyWorkflowStepCompletedAsync(
+                new WorkflowStepCompletedNotification(
+                    workflowExecution.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    nextStep.Order,
+                    WorkflowExecutionStatus.Completed),
+                cancellationToken);
+
+            // Advance to the step after the retried step, using the same routing logic as HandleJobCompletedAsync
+            Guid? afterRetryStepId = nextStep.TrueNextStepId;
+            if (afterRetryStepId == null && nextStep.StepType != WorkflowStepType.Condition)
+            {
+                var afterRetryIndex = nextStep.Order + 1;
+                if (afterRetryIndex >= steps.Count)
+                {
+                    await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                    return;
+                }
+                workflowExecution.AdvanceToStep(afterRetryIndex);
+                await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+                await ExecuteStepAsync(workflowExecution, steps, afterRetryIndex, retriedOutput, cancellationToken);
+                return;
+            }
+
+            if (afterRetryStepId == null)
+            {
+                await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+
+            var afterRetryStep = steps.FirstOrDefault(s => s.Id == afterRetryStepId.Value);
+            if (afterRetryStep == null)
+            {
+                await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+
+            workflowExecution.AdvanceToStep(afterRetryStep.Order);
+            await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+            await ExecuteStepAsync(workflowExecution, steps, afterRetryStep.Order, retriedOutput, cancellationToken);
+        }
+        else
+        {
+            // Forward path: first-time execution of this step
+            await ExecuteStepAsync(workflowExecution, steps, nextStep.Order, previousOutput, cancellationToken);
+        }
     }
 
     private async Task<bool> EvaluateConditionAsync(

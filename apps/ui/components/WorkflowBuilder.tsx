@@ -111,6 +111,7 @@ interface AgentStepNodeData {
 
 interface ConditionNodeData {
   condition: string;
+  maxRetries?: number | null;
   isNew?: boolean;
   [key: string]: unknown;
 }
@@ -212,6 +213,7 @@ function serializeGraph(nodes: Node[], edges: Edge[]): CreateWorkflowStepPayload
         condition: d.condition || null,
         trueNextClientId: trueNext && !trueNext.startsWith('end') ? extractId(trueNext) : null,
         falseNextClientId: falseNext && !falseNext.startsWith('end') ? extractId(falseNext) : null,
+        maxRetries: d.maxRetries ?? null,
       });
       [trueNext, falseNext].forEach(n => { if (n) visit(n); });
     }
@@ -493,6 +495,7 @@ const WorkflowEdge: React.FC<EdgeProps> = ({
 
   const midOffsetX = (data?.midOffsetX as number) ?? 0;
   const midOffsetY = (data?.midOffsetY as number) ?? 0;
+  const isBackward = !!(data?.isBackward);
 
   const ctrlX = (sourceX + targetX) / 2 + midOffsetX;
   const ctrlY = (sourceY + targetY) / 2 + midOffsetY;
@@ -553,7 +556,12 @@ const WorkflowEdge: React.FC<EdgeProps> = ({
         onMouseLeave={() => setHovered(false)}
         style={{ cursor: 'pointer' }}
       />
-      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} style={style} />
+      <BaseEdge
+        id={id}
+        path={edgePath}
+        markerEnd={markerEnd}
+        style={isBackward ? { stroke: 'rgba(245,158,11,0.7)', strokeWidth: 2, strokeDasharray: '6 3' } : style}
+      />
       <EdgeLabelRenderer>
         {/* Bend handle */}
         {(selected || hovered) && (
@@ -631,7 +639,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
   agents, availableSystemTools,
   onSaved, onBack, onDelete,
 }) => {
-  const { fitView, screenToFlowPosition, getEdges } = useReactFlow();
+  const { fitView, screenToFlowPosition, getEdges, getNode } = useReactFlow();
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState(initialNodes);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [name, setName]               = useState(initialName);
@@ -660,13 +668,17 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
   }, [getEdges]);
 
   const handleConnect = useCallback((params: Connection) => {
+    const sourceNode = getNode(params.source!);
+    const targetNode = getNode(params.target!);
+    const isBackward = (targetNode?.position.y ?? 0) < (sourceNode?.position.y ?? 0);
     setRfEdges(prev => addEdge({
       ...params,
       type: 'wfEdge',
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: INDIGO },
-      style: { stroke: 'rgba(99,102,241,0.45)', strokeWidth: 2 },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: isBackward ? AMBER : INDIGO },
+      style: { stroke: isBackward ? 'rgba(245,158,11,0.45)' : 'rgba(99,102,241,0.45)', strokeWidth: 2 },
+      data: { midOffsetX: 0, midOffsetY: 0, isBackward },
     }, prev));
-  }, []);
+  }, [getNode]);
 
   const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; };
 
@@ -678,7 +690,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
 
     if (nodeType === 'condition') {
       const id = `cond-${crypto.randomUUID()}`;
-      setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', isNew: true } as ConditionNodeData }]);
+      setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', maxRetries: null, isNew: true } as ConditionNodeData }]);
     } else if (nodeType === 'end') {
       const id = `end-${crypto.randomUUID()}`;
       setRfNodes(prev => [...prev, { id, type: 'endNode', position, data: {} }]);
@@ -1067,6 +1079,20 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
                       Natural-language condition evaluated by the workspace AI against the previous step's output.
                       Routes to <span style={{ color: EMERALD, fontWeight: 600 }}>True</span> or <span style={{ color: RED, fontWeight: 600 }}>False</span>.
                     </p>
+                    <div style={{ marginTop: 16 }}>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Max Retries</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={d.maxRetries ?? ''}
+                        onChange={e => updateSelectedData({ maxRetries: e.target.value ? parseInt(e.target.value, 10) : null })}
+                        placeholder="∞ unlimited"
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.surfaceHl, color: t.text, fontSize: 12, outline: 'none', boxSizing: 'border-box' }}
+                      />
+                      <p style={{ margin: '6px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>
+                        Limits how many times the False branch can loop back. Leave empty for unlimited.
+                      </p>
+                    </div>
                   </div>
                 );
               })()}
@@ -1212,7 +1238,7 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
           id: nodeId,
           type: 'condition',
           position: saved[nodeId] ?? { x: 0, y: 120 + i * NODE_Y_GAP },
-          data: { condition: step.condition ?? '' } as ConditionNodeData,
+          data: { condition: step.condition ?? '', maxRetries: step.maxRetries ?? null } as ConditionNodeData,
         });
       } else {
         nodes.push({
@@ -1274,8 +1300,17 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
           nodes.push({ id: eid, type: 'endNode', position: saved[eid] ?? { x: i * 60 - 80, y: baseY }, data: {}, selectable: false });
         }
 
+        const falseNextStep = falseResolved ? wf.steps.find(s => s.id === step.falseNextStepId) : null;
+        const isFalseBackward = falseNextStep ? falseNextStep.order < step.order : false;
+
         edges.push(makeEdge(`e-${step.id}-true`, nodeId, trueTarget, 'true'));
-        edges.push(makeEdge(`e-${step.id}-false`, nodeId, falseTarget, 'false'));
+        const falseEdge = makeEdge(`e-${step.id}-false`, nodeId, falseTarget, 'false');
+        if (isFalseBackward) {
+          falseEdge.data = { ...falseEdge.data, isBackward: true };
+          falseEdge.style = { stroke: 'rgba(245,158,11,0.45)', strokeWidth: 2 };
+          falseEdge.markerEnd = { type: MarkerType.ArrowClosed, width: 16, height: 16, color: AMBER };
+        }
+        edges.push(falseEdge);
       } else {
         const nextResolved = step.trueNextStepId && stepIdSet.has(step.trueNextStepId);
         const nextTarget = nextResolved ? `step-${step.trueNextStepId}` : `end-${step.id}`;
