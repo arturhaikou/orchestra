@@ -60,5 +60,9 @@ public class JobConfiguration : IEntityTypeConfiguration<Job>
 
         builder.Property(j => j.WorkflowExecutionId)
             .IsRequired(false);
+
+        builder.Property(j => j.CliSessionId)
+            .HasMaxLength(256)
+            .IsRequired(false);
     }
 }

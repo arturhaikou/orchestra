@@ -17,6 +17,7 @@ import SubAgentCallNode from '../../jobs/SubAgentCallNode';
 const numericStepTypeMap: Record<number, JobStepType> = {
   0: 'AgentStarted', 1: 'ThinkingMessage', 2: 'ToolCallStarted', 3: 'ToolCallCompleted',
   4: 'AgentCompleted', 5: 'AgentFailed', 6: 'SubAgentCallStarted', 7: 'SubAgentCallCompleted',
+  8: 'ConditionInputContext', 9: 'ConditionEvaluated',
 };
 
 const stepIcon: Record<JobStepType, React.ReactNode> = {
@@ -28,6 +29,8 @@ const stepIcon: Record<JobStepType, React.ReactNode> = {
   AgentFailed:           <XCircle className="w-4 h-4 text-red-400" />,
   SubAgentCallStarted:   null,
   SubAgentCallCompleted: null,
+  ConditionInputContext: <GitBranch className="w-4 h-4 text-amber-400" />,
+  ConditionEvaluated:    <CheckCircle className="w-4 h-4 text-amber-400" />,
 };
 
 function getStepLabel(step: JobStep): string {
@@ -43,6 +46,8 @@ function getStepLabel(step: JobStep): string {
     case 'AgentFailed':           return 'Agent failed';
     case 'SubAgentCallStarted':   return step.agentName ?? step.toolName ?? 'Sub-agent';
     case 'SubAgentCallCompleted': return `${step.agentName ?? step.toolName ?? 'Sub-agent'} done`;
+    case 'ConditionInputContext': return 'Condition context';
+    case 'ConditionEvaluated':    return 'Condition evaluated';
     default:                      return 'Step';
   }
 }
@@ -67,7 +72,7 @@ const StepRow: React.FC<{ step: JobStep }> = ({ step }) => {
   const normalizedType: JobStepType = typeof step.stepType === 'number'
     ? numericStepTypeMap[step.stepType] ?? 'AgentStarted'
     : step.stepType;
-  const isExpandable = !!(step.content && normalizedType !== 'AgentStarted');
+  const isExpandable = !!step.content;
   const fmtJson = useMemo(() => {
     if (!step.isJson || !step.content) return step.content ?? '';
     try { return JSON.stringify(JSON.parse(step.content), null, 2); } catch { return step.content; }
@@ -184,79 +189,75 @@ const JobDetailPanel: React.FC<JobDetailPanelProps> = ({ step, jobId, onClose })
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {isCondition ? (
-          <div className="space-y-3">
-            <div>
-              <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-1">Condition</p>
-              <p className="text-sm text-text bg-black/20 rounded-lg p-3 italic">
-                {step.condition || 'No condition set'}
-              </p>
-            </div>
-            <p className="text-xs text-textMuted">
-              Conditions are evaluated by the AI model against the previous step's output.
+        {/* Condition expression header */}
+        {isCondition && (
+          <div>
+            <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-1">Condition</p>
+            <p className="text-sm text-text bg-black/20 rounded-lg p-3 italic">
+              {step.condition || 'No condition set'}
             </p>
           </div>
-        ) : (
-          <>
-            {/* Meta */}
-            {(duration !== null || job) && (
-              <div className="flex items-center gap-4 text-xs text-textMuted">
-                {duration !== null && (
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3" /> {duration}s
-                  </span>
-                )}
-              </div>
-            )}
+        )}
 
-            {/* Steps timeline */}
-            {isLoading && (
-              <p className="text-sm text-textMuted text-center py-4">Loading…</p>
+        {/* Meta */}
+        {(duration !== null || job) && (
+          <div className="flex items-center gap-4 text-xs text-textMuted">
+            {duration !== null && (
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3" /> {duration}s
+              </span>
             )}
+          </div>
+        )}
 
-            {!isLoading && !jobId && (
-              <p className="text-sm text-textMuted text-center py-4">Not started yet.</p>
-            )}
+        {/* Steps timeline */}
+        {isLoading && (
+          <p className="text-sm text-textMuted text-center py-4">Loading…</p>
+        )}
 
-            {!isLoading && jobId && job && job.steps.length === 0 && (
-              <p className="text-sm text-textMuted text-center py-4">No steps recorded yet.</p>
-            )}
+        {!isLoading && !jobId && (
+          <p className="text-sm text-textMuted text-center py-4">
+            {isCondition ? 'Condition has not been evaluated yet.' : 'Not started yet.'}
+          </p>
+        )}
 
-            {!isLoading && job && job.steps.length > 0 && (
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-2">Execution Timeline</p>
-                {buildExecutionTree(job.steps).map(node => {
-                  const t: JobStepType = typeof node.step.stepType === 'number'
-                    ? numericStepTypeMap[node.step.stepType] ?? 'AgentStarted'
-                    : node.step.stepType;
-                  if (t === 'SubAgentCallStarted') {
-                    return (
-                      <SubAgentCallNode
-                        key={node.step.id}
-                        node={node}
-                        renderStepRow={s => <StepRow key={s.id} step={s} />}
-                      />
-                    );
-                  }
-                  return <StepRow key={node.step.id} step={node.step} />;
-                })}
-              </div>
-            )}
+        {!isLoading && jobId && job && job.steps.length === 0 && (
+          <p className="text-sm text-textMuted text-center py-4">No steps recorded yet.</p>
+        )}
 
-            {!isLoading && job?.finalResponse && (
-              <div className="bg-black/20 rounded-xl p-3">
-                <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-2">Final Response</p>
-                <MarkdownContent content={job.finalResponse} />
-              </div>
-            )}
+        {!isLoading && job && job.steps.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-2">Execution Timeline</p>
+            {buildExecutionTree(job.steps).map(node => {
+              const t: JobStepType = typeof node.step.stepType === 'number'
+                ? numericStepTypeMap[node.step.stepType] ?? 'AgentStarted'
+                : node.step.stepType;
+              if (t === 'SubAgentCallStarted') {
+                return (
+                  <SubAgentCallNode
+                    key={node.step.id}
+                    node={node}
+                    renderStepRow={s => <StepRow key={s.id} step={s} />}
+                  />
+                );
+              }
+              return <StepRow key={node.step.id} step={node.step} />;
+            })}
+          </div>
+        )}
 
-            {!isLoading && job?.errorMessage && (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3">
-                <p className="text-xs font-semibold text-red-400 uppercase tracking-wider mb-2">Error</p>
-                <p className="text-red-400 text-sm font-mono">{job.errorMessage}</p>
-              </div>
-            )}
-          </>
+        {!isLoading && !isCondition && job?.finalResponse && (
+          <div className="bg-black/20 rounded-xl p-3">
+            <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-2">Final Response</p>
+            <MarkdownContent content={job.finalResponse} />
+          </div>
+        )}
+
+        {!isLoading && job?.errorMessage && (
+          <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+            <p className="text-xs font-semibold text-red-400 uppercase tracking-wider mb-2">Error</p>
+            <p className="text-red-400 text-sm font-mono">{job.errorMessage}</p>
+          </div>
         )}
       </div>
     </div>

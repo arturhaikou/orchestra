@@ -52,11 +52,14 @@ public interface IAgentRuntimeService
 
     /// <summary>
     /// Resumes a Completed or Failed job with a user-supplied follow-up message,
-    /// continuing on the same job ID. For API agents, restores the conversation
-    /// snapshot saved at completion. For CLI agents, builds a continuation prompt.
+    /// continuing on the same job ID. When <paramref name="resumeContext"/> is true (the
+    /// default), the prior conversation is resumed (CLI session or chat snapshot) and only
+    /// the new message is sent. When false, a fresh session/session-less prompt is built that
+    /// rebuilds context from the original task and previous result.
     /// </summary>
     Task ExecuteFollowUpAsync(
         Guid jobId,
         string message,
+        bool resumeContext = true,
         CancellationToken cancellationToken = default);
 }

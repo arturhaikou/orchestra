@@ -43,7 +43,7 @@ public class JobFollowUpCoordinator(
             await runtimeService.ExecuteFollowUpAsync(
                 payload.JobId,
                 payload.Message,
-                CancellationToken.None);
+                cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {

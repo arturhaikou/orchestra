@@ -20,6 +20,7 @@ public class Job
     public DateTime? CompletedAt { get; private set; }
     public Guid? ParentJobId { get; private set; }
     public Guid? WorkflowExecutionId { get; private set; }
+    public string? CliSessionId { get; private set; }
 
     private Job() { }
 
@@ -98,6 +99,11 @@ public class Job
     public void AssignWorkflowExecution(Guid workflowExecutionId)
     {
         WorkflowExecutionId = workflowExecutionId;
+    }
+
+    public void SetCliSessionId(string? cliSessionId)
+    {
+        CliSessionId = cliSessionId;
     }
 
     public static Job CreateWorkflowJob(

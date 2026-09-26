@@ -112,6 +112,7 @@ interface AgentStepNodeData {
 interface ConditionNodeData {
   condition: string;
   maxRetries?: number | null;
+  forceFreshContextOnRetry?: boolean;
   isNew?: boolean;
   [key: string]: unknown;
 }
@@ -214,6 +215,7 @@ function serializeGraph(nodes: Node[], edges: Edge[]): CreateWorkflowStepPayload
         trueNextClientId: trueNext && !trueNext.startsWith('end') ? extractId(trueNext) : null,
         falseNextClientId: falseNext && !falseNext.startsWith('end') ? extractId(falseNext) : null,
         maxRetries: d.maxRetries ?? null,
+        forceFreshContextOnRetry: d.forceFreshContextOnRetry ?? false,
       });
       [trueNext, falseNext].forEach(n => { if (n) visit(n); });
     }
@@ -690,7 +692,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
 
     if (nodeType === 'condition') {
       const id = `cond-${crypto.randomUUID()}`;
-      setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', maxRetries: null, isNew: true } as ConditionNodeData }]);
+      setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', maxRetries: null, forceFreshContextOnRetry: false, isNew: true } as ConditionNodeData }]);
     } else if (nodeType === 'end') {
       const id = `end-${crypto.randomUUID()}`;
       setRfNodes(prev => [...prev, { id, type: 'endNode', position, data: {} }]);
@@ -1093,6 +1095,21 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
                         Limits how many times the False branch can loop back. Leave empty for unlimited.
                       </p>
                     </div>
+                    <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 10, background: t.surfaceHl, border: `1px solid ${t.border}` }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                        <div style={{ flex: 1 }}>
+                          <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: t.textSec }}>Fresh context on retry</p>
+                          <p style={{ margin: '4px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>Start each retry attempt from a clean slate instead of continuing the agent's prior conversation</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedData({ forceFreshContextOnRetry: !d.forceFreshContextOnRetry })}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, flexShrink: 0, color: d.forceFreshContextOnRetry ? t.primary : t.borderEl, display: 'flex', marginTop: 2, transition: 'color .15s' }}
+                        >
+                          {d.forceFreshContextOnRetry ? <ToggleRight size={26} /> : <ToggleLeft size={26} />}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 );
               })()}
@@ -1238,7 +1255,7 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
           id: nodeId,
           type: 'condition',
           position: saved[nodeId] ?? { x: 0, y: 120 + i * NODE_Y_GAP },
-          data: { condition: step.condition ?? '', maxRetries: step.maxRetries ?? null } as ConditionNodeData,
+          data: { condition: step.condition ?? '', maxRetries: step.maxRetries ?? null, forceFreshContextOnRetry: step.forceFreshContextOnRetry ?? false } as ConditionNodeData,
         });
       } else {
         nodes.push({

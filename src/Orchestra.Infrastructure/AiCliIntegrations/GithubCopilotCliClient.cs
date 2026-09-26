@@ -101,10 +101,12 @@ public sealed class GithubCopilotCliClient : IAiCliClient
     }
 
     /// <summary>
-    /// Executes a prompt on a new CLI session, writing job step notifications for tool calls
-    /// and assistant messages as they arrive via session events.
+    /// Executes a prompt on a CLI session, writing job step notifications for tool calls
+    /// and assistant messages as they arrive via session events. When <paramref name="existingSessionId"/>
+    /// is provided, resumes that session (falling back to a fresh one if it was pruned/expired)
+    /// instead of starting from scratch.
     /// </summary>
-    public async Task<string> RunWithTrackingAsync(
+    public async Task<CliRunResult> RunWithTrackingAsync(
         string prompt,
         string? instructions,
         string name,
@@ -116,12 +118,13 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         IReadOnlyList<string>? skillNames = null,
         IAIUsageDataAccess? usageDataAccess = null,
         Guid? agentId = null,
+        string? existingSessionId = null,
         CancellationToken cancellationToken = default)
     {
-        var config = BuildSessionConfig(instructions, name, _allowedTools, customTools, skillDirectories, skillNames);
         var toolStartTimes = new ConcurrentDictionary<string, (string ToolName, Stopwatch Timer)>();
 
-        var session = await _copilotClient.CreateSessionAsync(config, cancellationToken);
+        var session = await CreateOrResumeSessionAsync(
+            existingSessionId, instructions, name, customTools, skillDirectories, skillNames, jobId, cancellationToken);
         var subscription = session.On<SessionEvent>(evt => HandleSessionEvent(
             evt,
             stepWriter,
@@ -168,7 +171,7 @@ public sealed class GithubCopilotCliClient : IAiCliClient
                 _logger?.LogWarning("[CopilotMetrics] usageDataAccess is null — skipping metrics fetch for job={JobId}", jobId);
             }
 
-            return response?.Data.Content;
+            return new CliRunResult(response?.Data.Content, session.SessionId);
         }
         finally
         {
@@ -202,6 +205,10 @@ public sealed class GithubCopilotCliClient : IAiCliClient
     }
 
     private SessionConfig BuildSessionConfig(string? instructions, string name, IList<string> tools, IReadOnlyList<AIFunction>? customTools = null, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null)
+        => BuildSessionConfig<SessionConfig>(instructions, name, tools, customTools, skillDirectories, skillNames);
+
+    private TConfig BuildSessionConfig<TConfig>(string? instructions, string name, IList<string> tools, IReadOnlyList<AIFunction>? customTools = null, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null)
+        where TConfig : SessionConfigBase, new()
     {
         var agentConfig = new CustomAgentConfig
         {
@@ -213,7 +220,7 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         if (skillNames?.Count > 0)
             agentConfig.Skills = skillNames.ToList();
 
-        var config = new SessionConfig
+        var config = new TConfig
         {
             OnPermissionRequest = PermissionHandler.ApproveAll,
             CustomAgents = [agentConfig],
@@ -238,6 +245,33 @@ public sealed class GithubCopilotCliClient : IAiCliClient
         }
 
         return config;
+    }
+
+    private async Task<CopilotSession> CreateOrResumeSessionAsync(
+        string? existingSessionId,
+        string? instructions,
+        string name,
+        IReadOnlyList<AIFunction>? customTools,
+        IReadOnlyList<string>? skillDirectories,
+        IReadOnlyList<string>? skillNames,
+        Guid jobId,
+        CancellationToken cancellationToken)
+    {
+        if (existingSessionId is not null)
+        {
+            var resumeConfig = BuildSessionConfig<ResumeSessionConfig>(instructions, name, _allowedTools, customTools, skillDirectories, skillNames);
+            try
+            {
+                return await _copilotClient.ResumeSessionAsync(existingSessionId, resumeConfig, cancellationToken);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _logger?.LogWarning(ex, "Failed to resume Copilot session {SessionId} for job={JobId}; starting a fresh session instead.", existingSessionId, jobId);
+            }
+        }
+
+        var createConfig = BuildSessionConfig<SessionConfig>(instructions, name, _allowedTools, customTools, skillDirectories, skillNames);
+        return await _copilotClient.CreateSessionAsync(createConfig, cancellationToken);
     }
 
     private static void HandleSessionEvent(

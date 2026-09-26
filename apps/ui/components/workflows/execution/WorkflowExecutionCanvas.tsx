@@ -141,6 +141,7 @@ function computeSkippedSteps(steps: WorkflowStep[], stateMap: StepStateMap): Set
       const id = queue.shift()!;
       if (visited.has(id)) continue;
       visited.add(id);
+      if (stateMap.has(id)) continue; // step actually ran (loopback) — never mark as skipped
       skipped.add(id);
       const s = stepById.get(id);
       if (!s) continue;

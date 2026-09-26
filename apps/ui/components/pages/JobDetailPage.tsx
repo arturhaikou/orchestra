@@ -23,6 +23,8 @@ const stepIcon: Record<JobStepType, React.ReactNode> = {
   AgentFailed:            <XCircle className="w-4 h-4 text-red-400" />,
   SubAgentCallStarted:    null, // rendered by SubAgentCallNode
   SubAgentCallCompleted:  null, // rendered by SubAgentCallNode
+  ConditionInputContext:  <Wrench className="w-4 h-4 text-amber-400" />,
+  ConditionEvaluated:     <CheckCircle className="w-4 h-4 text-amber-400" />,
 };
 
 // Map numeric enum values to string enum names (fallback for enum serialization issues)
@@ -35,6 +37,8 @@ const numericStepTypeMap: Record<number, JobStepType> = {
   5: 'AgentFailed',
   6: 'SubAgentCallStarted',
   7: 'SubAgentCallCompleted',
+  8: 'ConditionInputContext',
+  9: 'ConditionEvaluated',
 };
 
 const getStepLabel = (step: JobStep): string => {
@@ -52,6 +56,8 @@ const getStepLabel = (step: JobStep): string => {
     case 'AgentFailed':           return 'Agent failed';
     case 'SubAgentCallStarted':   return step.agentName ?? step.toolName ?? 'Sub-agent';
     case 'SubAgentCallCompleted': return `${step.agentName ?? step.toolName ?? 'Sub-agent'} done`;
+    case 'ConditionInputContext': return 'Condition context';
+    case 'ConditionEvaluated':    return 'Condition evaluated';
     default:                      return 'Unknown step';
   }
 };
@@ -111,7 +117,7 @@ const StepRow: React.FC<{ step: JobStep }> = ({ step }) => {
       ? numericStepTypeMap[step.stepType] ?? 'AgentStarted'
       : step.stepType;
 
-  const isExpandable = !!(step.content && normalizedType !== 'AgentStarted');
+  const isExpandable = !!step.content;
 
   const formattedJson = useMemo(() => {
     if (!step.isJson || !step.content) return step.content ?? '';

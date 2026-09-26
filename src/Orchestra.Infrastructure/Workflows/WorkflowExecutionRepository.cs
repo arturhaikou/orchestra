@@ -64,6 +64,8 @@ public class WorkflowExecutionRepository : IWorkflowExecutionRepository
         return await _context.WorkflowStepExecutions
             .Where(s => s.WorkflowExecutionId == workflowExecutionId)
             .OrderBy(s => s.StepIndex)
+            .ThenBy(s => s.StartedAt)
+            .ThenBy(s => s.Id)
             .ToListAsync(cancellationToken);
     }
 

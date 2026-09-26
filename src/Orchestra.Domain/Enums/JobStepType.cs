@@ -9,5 +9,7 @@ public enum JobStepType
     AgentCompleted = 4,
     AgentFailed = 5,
     SubAgentCallStarted = 6,
-    SubAgentCallCompleted = 7
+    SubAgentCallCompleted = 7,
+    ConditionInputContext = 8,
+    ConditionEvaluated = 9
 }

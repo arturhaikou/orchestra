@@ -210,7 +210,9 @@ export type JobStepType =
   | 'AgentCompleted'
   | 'AgentFailed'
   | 'SubAgentCallStarted'
-  | 'SubAgentCallCompleted';
+  | 'SubAgentCallCompleted'
+  | 'ConditionInputContext'
+  | 'ConditionEvaluated';
 
 export interface JobSummary {
   id: string;
@@ -271,6 +273,7 @@ export interface WorkflowStep {
   trueNextStepId?: string | null;
   falseNextStepId?: string | null;
   maxRetries?: number | null;
+  forceFreshContextOnRetry?: boolean;
 }
 
 export interface WorkflowDefinition {

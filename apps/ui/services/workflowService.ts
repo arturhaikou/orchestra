@@ -41,6 +41,7 @@ export interface CreateWorkflowStepPayload {
   trueNextClientId?: string | null;
   falseNextClientId?: string | null;
   maxRetries?: number | null;
+  forceFreshContextOnRetry?: boolean;
 }
 
 export interface CreateWorkflowPayload {

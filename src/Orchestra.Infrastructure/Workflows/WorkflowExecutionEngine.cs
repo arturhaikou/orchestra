@@ -33,6 +33,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
     private readonly IWorkflowSystemToolRegistry _systemToolRegistry;
     private readonly IWorkspaceAIProviderRepository _aiProviderRepository;
     private readonly IChatClientResolver _chatClientResolver;
+    private readonly IJobStepWriter _jobStepWriter;
     private readonly ILogger<WorkflowExecutionEngine> _logger;
 
     public WorkflowExecutionEngine(
@@ -48,6 +49,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         IWorkflowSystemToolRegistry systemToolRegistry,
         IWorkspaceAIProviderRepository aiProviderRepository,
         IChatClientResolver chatClientResolver,
+        IJobStepWriter jobStepWriter,
         ILogger<WorkflowExecutionEngine> logger)
     {
         _executionRepository = executionRepository;
@@ -62,6 +64,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         _systemToolRegistry = systemToolRegistry;
         _aiProviderRepository = aiProviderRepository;
         _chatClientResolver = chatClientResolver;
+        _jobStepWriter = jobStepWriter;
         _logger = logger;
     }
 
@@ -445,10 +448,46 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
                 step.Order),
             cancellationToken);
 
+        var conditionJobId = await _jobService.CreateJobAsync(
+            new CreateJobRequest(
+                WorkspaceId: workflowExecution.WorkspaceId,
+                AgentId: Guid.Empty,
+                AgentName: "Condition",
+                TriggerType: JobTriggerType.Ticket,
+                InitialPrompt: step.Condition ?? string.Empty,
+                TicketId: workflowExecution.TicketId,
+                ParentJobId: workflowExecution.WorkflowJobId,
+                WorkflowExecutionId: workflowExecution.Id),
+            cancellationToken);
+
+        stepExecution.AssignJob(conditionJobId);
+        await _executionRepository.UpdateStepExecutionAsync(stepExecution, cancellationToken);
+
+        await _notificationService.NotifyWorkflowStepJobAssignedAsync(
+            new WorkflowStepJobAssignedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                step.Order,
+                conditionJobId),
+            cancellationToken);
+
+        var inputContent = string.IsNullOrWhiteSpace(previousOutput)
+            ? $"Condition: {step.Condition}"
+            : $"Condition: {step.Condition}\n\nContext (previous step output):\n{previousOutput}";
+
+        await _jobStepWriter.WriteAsync(
+            conditionJobId,
+            workflowExecution.WorkspaceId,
+            JobStepType.ConditionInputContext,
+            content: inputContent,
+            cancellationToken: cancellationToken);
+
         bool conditionResult;
+        string reasoningText;
         try
         {
-            conditionResult = await EvaluateConditionAsync(
+            (conditionResult, reasoningText) = await EvaluateConditionAsync(
                 workflowExecution.WorkspaceId,
                 step.Condition ?? string.Empty,
                 previousOutput,
@@ -457,13 +496,42 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         catch (Exception ex)
         {
             _logger.LogError(ex, "Condition evaluation failed for step {StepId}", step.Id);
+
+            await _jobStepWriter.WriteAsync(
+                conditionJobId,
+                workflowExecution.WorkspaceId,
+                JobStepType.ConditionEvaluated,
+                content: ex.Message,
+                isError: true,
+                cancellationToken: CancellationToken.None);
+
+            await _jobService.UpdateJobStatusAsync(
+                conditionJobId,
+                JobStatus.Failed,
+                errorMessage: ex.Message,
+                cancellationToken: CancellationToken.None);
+
             stepExecution.MarkFailed();
             await _executionRepository.UpdateStepExecutionAsync(stepExecution, cancellationToken);
             await FailWorkflowAsync(workflowExecution, cancellationToken);
             return;
         }
 
+        await _jobStepWriter.WriteAsync(
+            conditionJobId,
+            workflowExecution.WorkspaceId,
+            JobStepType.ConditionEvaluated,
+            content: reasoningText,
+            cancellationToken: cancellationToken);
+
         var branchResult = conditionResult ? "true" : "false";
+
+        await _jobService.UpdateJobStatusAsync(
+            conditionJobId,
+            JobStatus.Completed,
+            finalResponse: branchResult,
+            cancellationToken: cancellationToken);
+
         stepExecution.MarkCompleted(branchResult);
         await _executionRepository.UpdateStepExecutionAsync(stepExecution, cancellationToken);
 
@@ -509,8 +577,13 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
                 return;
             }
 
-            // Continue the existing job via follow-up (preserves chat context, uses CLI continuation prompt)
-            await _agentRuntimeService.ExecuteFollowUpAsync(existingExecution.JobId!.Value, previousOutput ?? string.Empty, cancellationToken);
+            // Continue the existing job via follow-up (resumes the prior conversation unless the
+            // step author opted into a fresh-context retry)
+            await _agentRuntimeService.ExecuteFollowUpAsync(
+                existingExecution.JobId!.Value,
+                previousOutput ?? string.Empty,
+                resumeContext: !step.ForceFreshContextOnRetry,
+                cancellationToken: cancellationToken);
 
             var retriedJob = await _jobService.GetJobAsync(existingExecution.JobId.Value, cancellationToken);
             var retriedOutput = retriedJob?.FinalResponse;
@@ -568,7 +641,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         }
     }
 
-    private async Task<bool> EvaluateConditionAsync(
+    private async Task<(bool Result, string ReasoningText)> EvaluateConditionAsync(
         Guid workspaceId,
         string condition,
         string? context,
@@ -582,14 +655,18 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         var chatClient = await _chatClientResolver.ResolveAsync(workspaceId, modelId, cancellationToken);
 
         var prompt = string.IsNullOrWhiteSpace(context)
-            ? $"Condition: {condition}\n\nAnswer YES or NO only."
-            : $"Previous output:\n{context}\n\nCondition: {condition}\n\nAnswer YES or NO only.";
+            ? $"Condition: {condition}\n\nAnswer YES or NO on the first line, then briefly explain your reasoning in 1-2 sentences."
+            : $"Previous output:\n{context}\n\nCondition: {condition}\n\nAnswer YES or NO on the first line, then briefly explain your reasoning in 1-2 sentences.";
 
         var response = await chatClient.GetResponseAsync(
             [new ChatMessage(ChatRole.User, prompt)],
             cancellationToken: cancellationToken);
 
-        return response.Text.Contains("YES", StringComparison.OrdinalIgnoreCase);
+        var fullText = response.Text ?? string.Empty;
+        var firstLine = fullText.Split('\n', 2)[0];
+        var result = firstLine.Contains("YES", StringComparison.OrdinalIgnoreCase);
+
+        return (result, fullText);
     }
 
     private async Task<AgentContextInput> BuildStepContextAsync(

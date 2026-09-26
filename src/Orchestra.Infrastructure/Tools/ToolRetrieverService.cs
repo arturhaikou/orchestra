@@ -734,13 +734,13 @@ public class ToolRetrieverService : IToolRetrieverService
                     capturedJobTracking.JobId,
                     capturedJobTracking.WorkspaceId,
                     JobStepType.SubAgentCallCompleted,
-                    content: result,
+                    content: result.Text,
                     toolName: capturedSubAgent.Name,
                     agentId: capturedSubAgent.Id,
                     agentName: capturedSubAgent.Name,
                     cancellationToken: jobCt);
 
-                return result;
+                return result.Text;
             }
             catch (Exception ex)
             {

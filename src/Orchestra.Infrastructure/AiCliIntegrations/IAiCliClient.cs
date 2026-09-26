@@ -10,7 +10,7 @@ public interface IAiCliClient : IAsyncDisposable
 
     AIAgent AsReadOnlyAgent(string? instructions, string name, IReadOnlyList<string>? skillDirectories = null, IReadOnlyList<string>? skillNames = null);
 
-    Task<string> RunWithTrackingAsync(
+    Task<CliRunResult> RunWithTrackingAsync(
         string prompt,
         string? instructions,
         string name,
@@ -22,5 +22,8 @@ public interface IAiCliClient : IAsyncDisposable
         IReadOnlyList<string>? skillNames = null,
         IAIUsageDataAccess? usageDataAccess = null,
         Guid? agentId = null,
+        string? existingSessionId = null,
         CancellationToken cancellationToken = default);
 }
+
+public record CliRunResult(string Text, string? SessionId);

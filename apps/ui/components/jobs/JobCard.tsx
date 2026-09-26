@@ -30,6 +30,8 @@ const stepIcon: Record<JobStepType, React.ReactNode> = {
   AgentFailed:            <XCircle className="w-3 h-3 shrink-0 text-red-400" />,
   SubAgentCallStarted:    <Bot className="w-3 h-3 shrink-0 text-purple-400" />,
   SubAgentCallCompleted:  <Bot className="w-3 h-3 shrink-0 text-purple-400" />,
+  ConditionInputContext:  <Wrench className="w-3 h-3 shrink-0 text-amber-400" />,
+  ConditionEvaluated:     <CheckCircle className="w-3 h-3 shrink-0 text-amber-400" />,
 };
 
 // Map numeric enum values to string enum names (fallback for enum serialization issues)
@@ -42,6 +44,8 @@ const numericStepTypeMap: Record<number, JobStepType> = {
   5: 'AgentFailed',
   6: 'SubAgentCallStarted',
   7: 'SubAgentCallCompleted',
+  8: 'ConditionInputContext',
+  9: 'ConditionEvaluated',
 };
 
 const stepLabel = (step: JobStep): string => {

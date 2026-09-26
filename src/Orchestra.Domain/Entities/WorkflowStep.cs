@@ -15,6 +15,7 @@ public class WorkflowStep
     public Guid? TrueNextStepId { get; private set; }
     public Guid? FalseNextStepId { get; private set; }
     public int? MaxRetries { get; private set; }
+    public bool ForceFreshContextOnRetry { get; private set; }
 
     private WorkflowStep() { }
 
@@ -29,7 +30,8 @@ public class WorkflowStep
         string? condition = null,
         Guid? trueNextStepId = null,
         Guid? falseNextStepId = null,
-        int? maxRetries = null)
+        int? maxRetries = null,
+        bool forceFreshContextOnRetry = false)
     {
         if (workflowDefinitionId == Guid.Empty)
             throw new ArgumentException("WorkflowDefinition ID is required.", nameof(workflowDefinitionId));
@@ -49,7 +51,8 @@ public class WorkflowStep
             Condition = condition,
             TrueNextStepId = trueNextStepId,
             FalseNextStepId = falseNextStepId,
-            MaxRetries = maxRetries
+            MaxRetries = maxRetries,
+            ForceFreshContextOnRetry = forceFreshContextOnRetry
         };
     }
 
@@ -62,7 +65,8 @@ public class WorkflowStep
         string? condition = null,
         Guid? trueNextStepId = null,
         Guid? falseNextStepId = null,
-        int? maxRetries = null)
+        int? maxRetries = null,
+        bool forceFreshContextOnRetry = false)
     {
         if (stepType == WorkflowStepType.Agent && (agentId == null || agentId == Guid.Empty))
             throw new ArgumentException("Agent ID is required for Agent steps.", nameof(agentId));
@@ -76,5 +80,6 @@ public class WorkflowStep
         TrueNextStepId = trueNextStepId;
         FalseNextStepId = falseNextStepId;
         MaxRetries = maxRetries;
+        ForceFreshContextOnRetry = forceFreshContextOnRetry;
     }
 }

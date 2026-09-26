@@ -149,7 +149,8 @@ public class WorkflowDefinitionService : IWorkflowDefinitionService
                 r.Condition,
                 trueNextStepId,
                 falseNextStepId,
-                r.MaxRetries);
+                r.MaxRetries,
+                r.ForceFreshContextOnRetry);
         }).ToList();
     }
 
@@ -191,7 +192,8 @@ public class WorkflowDefinitionService : IWorkflowDefinitionService
             s.Condition,
             s.TrueNextStepId,
             s.FalseNextStepId,
-            s.MaxRetries)).ToList();
+            s.MaxRetries,
+            s.ForceFreshContextOnRetry)).ToList();
 
         return new WorkflowDefinitionDto(
             definition.Id,

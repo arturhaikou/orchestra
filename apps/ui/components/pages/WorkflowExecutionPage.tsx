@@ -35,7 +35,11 @@ const WorkflowExecutionPage: React.FC = () => {
     if (!selectedStep || !execution || !definition) return undefined;
     const stepIndex = definition.steps.findIndex(s => s.id === selectedStep.id);
     if (stepIndex === -1) return undefined;
-    return execution.stepExecutions.find(se => se.stepIndex === stepIndex)?.jobId ?? undefined;
+    // A step can execute more than once (loopback/retry), producing multiple
+    // stepExecutions with the same stepIndex — the list is ordered oldest to
+    // newest, so take the last match to show the most recent evaluation.
+    const matches = execution.stepExecutions.filter(se => se.stepIndex === stepIndex);
+    return matches[matches.length - 1]?.jobId ?? undefined;
   }, [selectedStep, execution, definition]);
 
   const loadData = useCallback(async () => {
@@ -61,14 +65,24 @@ const WorkflowExecutionPage: React.FC = () => {
       if (ev.workflowExecutionId !== executionId) return;
       setExecution(prev => {
         if (!prev) return prev;
-        const existing = prev.stepExecutions.find(se => se.stepIndex === ev.stepIndex);
-        if (existing) return { ...prev, stepExecutions: prev.stepExecutions.map(se => se.stepIndex === ev.stepIndex ? { ...se, status: 'Running' } : se) };
+        const matches = prev.stepExecutions.filter(se => se.stepIndex === ev.stepIndex);
+        const latest = matches[matches.length - 1];
+        // Only merge into the latest entry if it's still in-flight — a
+        // latest entry that already finished means this is a fresh
+        // loopback re-execution of the same step, so append a new entry
+        // rather than resurrecting the old one.
+        if (latest && latest.status !== 'Completed' && latest.status !== 'Failed') {
+          return {
+            ...prev,
+            stepExecutions: prev.stepExecutions.map(se => se === latest ? { ...se, status: 'Running' } : se),
+          };
+        }
         return {
           ...prev,
           stepExecutions: [
             ...prev.stepExecutions,
             {
-              id: `temp-${ev.stepIndex}`,
+              id: `temp-${ev.stepIndex}-${prev.stepExecutions.length}`,
               workflowExecutionId: executionId,
               stepIndex: ev.stepIndex,
               status: 'Running',
@@ -96,11 +110,12 @@ const WorkflowExecutionPage: React.FC = () => {
       if (ev.workflowExecutionId !== executionId) return;
       setExecution(prev => {
         if (!prev) return prev;
+        const matches = prev.stepExecutions.filter(se => se.stepIndex === ev.stepIndex);
+        const latest = matches[matches.length - 1];
+        if (!latest) return prev;
         return {
           ...prev,
-          stepExecutions: prev.stepExecutions.map(se =>
-            se.stepIndex === ev.stepIndex ? { ...se, jobId: ev.jobId } : se
-          ),
+          stepExecutions: prev.stepExecutions.map(se => se === latest ? { ...se, jobId: ev.jobId } : se),
         };
       });
     });

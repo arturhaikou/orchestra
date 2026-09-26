@@ -244,7 +244,8 @@ public class AgentRuntimeService : IAgentRuntimeService
         bool isReadOnly,
         Guid jobId,
         Guid workspaceId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? existingSessionId = null)
     {
         var client = isReadOnly
             ? await _cliClientFactory.CreateReadOnlyClientAsync(agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken)
@@ -261,7 +262,7 @@ public class AgentRuntimeService : IAgentRuntimeService
         var skillDirectories = (await _agentSkillFolderDataAccess.GetFoldersByAgentIdAsync(agent.Id, cancellationToken))
             .Select(f => f.FolderPath).ToList();
 
-        await _jobStepWriter.WriteAsync(jobId, workspaceId, JobStepType.AgentStarted, cancellationToken: cancellationToken);
+        await _jobStepWriter.WriteAsync(jobId, workspaceId, JobStepType.AgentStarted, content: contextPrompt, cancellationToken: cancellationToken);
         try
         {
             var result = await client.RunWithTrackingAsync(
@@ -271,16 +272,32 @@ public class AgentRuntimeService : IAgentRuntimeService
                 skillNames.Count > 0 ? skillNames : null,
                 usageDataAccess: _aiUsageDataAccess,
                 agentId: agent.Id,
-                cancellationToken);
+                existingSessionId: existingSessionId,
+                cancellationToken: cancellationToken);
 
-            await _jobStepWriter.WriteAsync(jobId, workspaceId, JobStepType.AgentCompleted, content: result, cancellationToken: cancellationToken);
-            return result;
+            await PersistCliSessionIdAsync(jobId, result.SessionId, cancellationToken);
+
+            await _jobStepWriter.WriteAsync(jobId, workspaceId, JobStepType.AgentCompleted, content: result.Text, cancellationToken: cancellationToken);
+            return result.Text;
         }
         catch (Exception ex)
         {
             await _jobStepWriter.WriteAsync(jobId, workspaceId, JobStepType.AgentFailed, content: ex.Message, isError: true, cancellationToken: cancellationToken);
             throw;
         }
+    }
+
+    private async Task PersistCliSessionIdAsync(Guid jobId, string? sessionId, CancellationToken cancellationToken)
+    {
+        if (sessionId is null)
+            return;
+
+        var job = await _jobDataAccess.GetByIdAsync(jobId, cancellationToken);
+        if (job is null)
+            return;
+
+        job.SetCliSessionId(sessionId);
+        await _jobDataAccess.UpdateAsync(job, cancellationToken);
     }
 
     private async Task<string> ExecuteCliAgentWithoutTrackingAsync(
@@ -500,6 +517,7 @@ public class AgentRuntimeService : IAgentRuntimeService
     public async Task ExecuteFollowUpAsync(
         Guid jobId,
         string message,
+        bool resumeContext = true,
         CancellationToken cancellationToken = default)
     {
         var job = await _jobDataAccess.GetByIdAsync(jobId, cancellationToken)
@@ -513,7 +531,9 @@ public class AgentRuntimeService : IAgentRuntimeService
 
         if (IsCliAgent(agentEntity))
         {
-            var continuationPrompt = BuildCliContinuationPrompt(job, message);
+            var canResume = resumeContext && job.CliSessionId is not null;
+            var cliPrompt = canResume ? message : BuildFreshContextFollowUpPrompt(job, message);
+            var existingSessionId = canResume ? job.CliSessionId : null;
 
             bool isReadOnly;
             if (agentEntity.TemplateIdentifier is null)
@@ -536,8 +556,8 @@ public class AgentRuntimeService : IAgentRuntimeService
             try
             {
                 var result = await ExecuteCliAgentWithTrackingAsync(
-                    agentEntity, continuationPrompt, isReadOnly,
-                    jobId, job.WorkspaceId, combinedCts.Token);
+                    agentEntity, cliPrompt, isReadOnly,
+                    jobId, job.WorkspaceId, combinedCts.Token, existingSessionId);
 
                 await _jobService.UpdateJobStatusAsync(
                     jobId, JobStatus.Completed, finalResponse: result, cancellationToken: cancellationToken);
@@ -556,7 +576,9 @@ public class AgentRuntimeService : IAgentRuntimeService
         }
         else
         {
-            var snapshot = await _snapshotRepository.GetByJobAndAgentAsync(jobId, agentEntity.Id, cancellationToken);
+            var snapshot = resumeContext
+                ? await _snapshotRepository.GetByJobAndAgentAsync(jobId, agentEntity.Id, cancellationToken)
+                : null;
 
             await _jobService.MarkJobContinuingAsync(jobId, cancellationToken);
 
@@ -601,7 +623,9 @@ public class AgentRuntimeService : IAgentRuntimeService
 #pragma warning restore MAAI001
             }
 
-            var followUpMessage = $"User follow-up: {message}";
+            var followUpMessage = session is not null
+                ? $"User follow-up: {message}"
+                : BuildFreshContextFollowUpPrompt(job, message);
 
             try
             {
@@ -636,7 +660,7 @@ public class AgentRuntimeService : IAgentRuntimeService
         }
     }
 
-    private static string BuildCliContinuationPrompt(Orchestra.Domain.Entities.Job job, string message)
+    private static string BuildFreshContextFollowUpPrompt(Orchestra.Domain.Entities.Job job, string message)
     {
         const int maxPromptLength = 2000;
         const int maxResultLength = 4000;

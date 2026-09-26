@@ -54,6 +54,10 @@ public class WorkflowStepConfiguration : IEntityTypeConfiguration<WorkflowStep>
         builder.Property(s => s.FalseNextStepId)
             .IsRequired(false);
 
+        builder.Property(s => s.ForceFreshContextOnRetry)
+            .IsRequired()
+            .HasDefaultValue(false);
+
         builder.HasIndex(s => s.WorkflowDefinitionId)
             .HasDatabaseName("IX_WorkflowSteps_WorkflowDefinitionId");
     }

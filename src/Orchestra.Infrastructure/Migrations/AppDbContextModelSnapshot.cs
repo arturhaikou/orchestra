@@ -551,6 +551,10 @@ namespace Orchestra.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("CliSessionId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1300,6 +1304,11 @@ namespace Orchestra.Infrastructure.Migrations
 
                     b.Property<Guid?>("FalseNextStepId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("ForceFreshContextOnRetry")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("InstructionOverride")
                         .HasColumnType("text");

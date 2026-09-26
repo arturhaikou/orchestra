@@ -18,7 +18,8 @@ public record CreateWorkflowStepRequest(
     string? Condition = null,
     string? TrueNextClientId = null,
     string? FalseNextClientId = null,
-    int? MaxRetries = null
+    int? MaxRetries = null,
+    bool ForceFreshContextOnRetry = false
 );
 
 public record UpdateWorkflowDefinitionRequest(

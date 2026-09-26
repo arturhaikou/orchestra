@@ -26,10 +26,13 @@ public class JobRunMiddlewareHandler
         AIAgent innerAgent,
         CancellationToken cancellationToken)
     {
+        var inputText = messages.LastOrDefault(m => m.Role == ChatRole.User)?.Text;
+
         await _stepWriter.WriteAsync(
             _jobId,
             _workspaceId,
             JobStepType.AgentStarted,
+            content: inputText,
             cancellationToken: cancellationToken);
 
         try

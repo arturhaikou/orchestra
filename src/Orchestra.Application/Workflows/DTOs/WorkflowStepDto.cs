@@ -13,5 +13,6 @@ public record WorkflowStepDto(
     string? Condition = null,
     Guid? TrueNextStepId = null,
     Guid? FalseNextStepId = null,
-    int? MaxRetries = null
+    int? MaxRetries = null,
+    bool ForceFreshContextOnRetry = false
 );
