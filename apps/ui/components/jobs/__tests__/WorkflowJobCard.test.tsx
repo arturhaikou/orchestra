@@ -179,6 +179,74 @@ describe('WorkflowJobCard workflow nodes', () => {
     expect(screen.queryByRole('button', { name: 'Agent Alpha: Completed' })).not.toBeInTheDocument();
   });
 
+  it('hides workflow nodes that have not started yet', async () => {
+    const pendingDefinition: WorkflowDefinition = {
+      ...workflowDefinition,
+      steps: [
+        ...workflowDefinition.steps,
+        {
+          id: 'pending-step',
+          workflowDefinitionId: 'definition-1',
+          order: 2,
+          agentId: 'agent-2',
+          agentName: 'Agent Beta',
+          passPreviousOutput: false,
+          systemTools: [],
+        },
+      ],
+    };
+    const runningExecution: WorkflowExecution = {
+      ...workflowExecution,
+      status: 'Running',
+      stepExecutions: [workflowExecution.stepExecutions[2]],
+    };
+    vi.mocked(getWorkflowExecution).mockResolvedValue(runningExecution);
+    vi.mocked(getWorkflowDefinition).mockResolvedValue(pendingDefinition);
+
+    render(
+      <WorkflowJobCard
+        job={workflowJob}
+        stepJobs={[]}
+        workspaceId="workspace-1"
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Human approval: Waiting Input' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agent Alpha: Pending' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agent Beta: Pending' })).not.toBeInTheDocument();
+  });
+
+  it('does not render child-job rows while workflow data is loading', async () => {
+    let resolveExecution!: (execution: WorkflowExecution) => void;
+    const executionRequest = new Promise<WorkflowExecution>(resolve => {
+      resolveExecution = resolve;
+    });
+    const stepJob: JobSummary = {
+      ...workflowJob,
+      id: 'agent-job',
+      agentId: 'agent-1',
+      agentName: 'Agent Alpha',
+      workflowExecutionId: null,
+    };
+    vi.mocked(getWorkflowExecution).mockReturnValue(executionRequest);
+
+    render(
+      <WorkflowJobCard
+        job={workflowJob}
+        stepJobs={[stepJob]}
+        workspaceId="workspace-1"
+      />,
+    );
+
+    expect(screen.getByText('Loading workflow steps...')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Agent Alpha/ })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveExecution(workflowExecution);
+      await executionRequest;
+    });
+  });
+
   it('shows cancelled for unfinished and never-started nodes while preserving completed nodes', async () => {
     const cancelledDefinition: WorkflowDefinition = {
       ...workflowDefinition,

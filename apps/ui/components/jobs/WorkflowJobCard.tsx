@@ -163,6 +163,8 @@ const WorkflowJobCard: React.FC<Props> = ({ job, stepJobs, workspaceId, onCancel
             const jobId = stepExecution?.jobId;
             const statusLabel = status === 'WaitingForInput' ? 'Waiting Input' : status;
 
+            if (status === 'Pending') return null;
+
             return (
               <button
                 key={step.id}
@@ -182,22 +184,6 @@ const WorkflowJobCard: React.FC<Props> = ({ job, stepJobs, workspaceId, onCancel
               </button>
             );
           })}
-        </div>
-      )}
-
-      {expanded && !workflowSteps && sortedSteps.length > 0 && (
-        <div className="border-t border-border pt-2 space-y-1">
-          {sortedSteps.map((step, idx) => (
-            <div
-              key={step.id}
-              className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surfaceHighlight cursor-pointer transition-colors"
-              onClick={e => { e.stopPropagation(); navigate(`/workspaces/${workspaceId}/jobs/${step.id}`); }}
-            >
-              <span className="text-[11px] text-textMuted w-4 shrink-0 text-center font-mono">{idx + 1}</span>
-              <span className="text-xs text-text flex-1 truncate">{step.agentName}</span>
-              <JobStatusBadge status={step.status} />
-            </div>
-          ))}
         </div>
       )}
 
