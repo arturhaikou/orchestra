@@ -6,7 +6,7 @@ import Header from './Header';
 import ExecutionToastContainer from './ExecutionToastContainer';
 import { Workspace } from '../types';
 import { getWorkspaces } from '../services/workspaceService';
-import { connect as signalRConnect, disconnect as signalRDisconnect, switchWorkspace as signalRSwitchWorkspace } from '../services/signalRService';
+import { connect as signalRConnect, disconnect as signalRDisconnect } from '../services/signalRService';
 
 interface WorkspaceLayoutProps {
   isDarkMode: boolean;
@@ -61,11 +61,6 @@ const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   }, [workspaceId, accessDenied]);
 
   const handleSwitchWorkspace = (newId: string) => {
-    if (workspaceId && newId !== workspaceId) {
-      signalRSwitchWorkspace(workspaceId, newId).catch(err =>
-        console.error('Failed to switch SignalR workspace:', err)
-      );
-    }
     localStorage.setItem('nexus_active_workspace', newId);
     navigate(`/workspaces/${newId}/tickets`);
   };

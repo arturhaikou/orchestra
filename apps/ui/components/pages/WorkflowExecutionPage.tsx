@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Square, Loader2 } from 'lucide-react';
-import { WorkflowDefinition, WorkflowExecution, WorkflowStep } from '../../types';
+import { WorkflowDefinition, WorkflowExecution, WorkflowStep, WorkflowStepExecution } from '../../types';
 import { getWorkflowExecution, getWorkflowDefinition } from '../../services/workflowService';
 import { cancelJob } from '../../services/jobService';
 import {
@@ -10,61 +10,96 @@ import {
   onWorkflowExecutionStatusChanged,
   onWorkflowStepJobAssigned,
 } from '../../services/signalRService';
-import { useSignalRReady } from '../../hooks/useSignalRReady';
 import JobStatusBadge from '../jobs/JobStatusBadge';
 import { type JobStatus } from '../../types';
 import WorkflowExecutionCanvas from '../workflows/execution/WorkflowExecutionCanvas';
 import JobDetailPanel from '../workflows/execution/JobDetailPanel';
+import { getLatestStepExecution, updateLatestStepExecutionStatus } from '../../utils/workflowStepExecution';
+import useWorkflowExecutionResync from '../../hooks/useWorkflowExecutionResync';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
 const WorkflowExecutionPage: React.FC = () => {
   const { workspaceId, executionId } = useParams<{ workspaceId: string; executionId: string }>();
   const navigate = useNavigate();
-  const isSignalRReady = useSignalRReady();
 
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [execution, setExecution] = useState<WorkflowExecution | null>(null);
   const [definition, setDefinition] = useState<WorkflowDefinition | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const executionRefreshRequestId = useRef(0);
 
   // Side panel state
-  const [selectedStep, setSelectedStep] = useState<WorkflowStep | null>(null);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | undefined>(undefined);
+  const selectedStep = useMemo(
+    () => definition?.steps.find(step => step.id === selectedStepId) ?? null,
+    [definition, selectedStepId],
+  );
 
-  const selectedJobId = useMemo(() => {
+  const selectedStepExecution = useMemo<WorkflowStepExecution | undefined>(() => {
     if (!selectedStep || !execution || !definition) return undefined;
-    const stepIndex = definition.steps.findIndex(s => s.id === selectedStep.id);
-    if (stepIndex === -1) return undefined;
-    // A step can execute more than once (loopback/retry), producing multiple
-    // stepExecutions with the same stepIndex — the list is ordered oldest to
-    // newest, so take the last match to show the most recent evaluation.
-    const matches = execution.stepExecutions.filter(se => se.stepIndex === stepIndex);
-    return matches[matches.length - 1]?.jobId ?? undefined;
+    const isInDefinition = definition.steps.some(s => s.id === selectedStep.id);
+    if (!isInDefinition) return undefined;
+    return getLatestStepExecution(execution.stepExecutions, selectedStep.order);
   }, [selectedStep, execution, definition]);
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    if (!selectedStepId) {
+      setSelectedJobId(undefined);
+      return;
+    }
+    const latestJobId = selectedStepExecution?.jobId;
+    if (latestJobId) setSelectedJobId(latestJobId);
+  }, [selectedStepId, selectedStepExecution?.jobId]);
+
+  const loadInitialData = useCallback(async () => {
     if (!executionId) return;
+    const requestId = ++executionRefreshRequestId.current;
     try {
       const exec = await getWorkflowExecution(executionId);
       const def  = await getWorkflowDefinition(exec.workflowDefinitionId);
+      if (requestId !== executionRefreshRequestId.current) return;
       setExecution(exec);
       setDefinition(def);
       setLoadState('ready');
     } catch {
-      setLoadState('error');
+      if (requestId === executionRefreshRequestId.current) setLoadState('error');
     }
   }, [executionId]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const refreshExecution = useCallback(async () => {
+    if (!executionId) return;
+    const requestId = ++executionRefreshRequestId.current;
+    try {
+      const exec = await getWorkflowExecution(executionId);
+      if (requestId === executionRefreshRequestId.current) setExecution(exec);
+    } catch (error) {
+      console.error(error);
+    }
+  }, [executionId]);
+
+  const resyncExecution = useWorkflowExecutionResync({
+    status: execution?.status,
+    enabled: loadState === 'ready',
+    refresh: refreshExecution,
+    refreshOnConnectionReady: refreshExecution,
+  });
+
+  useEffect(() => {
+    void loadInitialData();
+    return () => { executionRefreshRequestId.current += 1; };
+  }, [loadInitialData]);
 
   // Real-time updates
   useEffect(() => {
-    if (!isSignalRReady || !executionId) return;
+    if (!executionId || loadState !== 'ready') return;
 
     const offStarted = onWorkflowStepStarted(ev => {
       if (ev.workflowExecutionId !== executionId) return;
+      executionRefreshRequestId.current += 1;
       setExecution(prev => {
-        if (!prev) return prev;
+        if (!prev || prev.status === 'Cancelled') return prev;
         const matches = prev.stepExecutions.filter(se => se.stepIndex === ev.stepIndex);
         const latest = matches[matches.length - 1];
         // Only merge into the latest entry if it's still in-flight — a
@@ -74,11 +109,15 @@ const WorkflowExecutionPage: React.FC = () => {
         if (latest && latest.status !== 'Completed' && latest.status !== 'Failed') {
           return {
             ...prev,
+            status: 'Running',
+            currentStepIndex: ev.stepIndex,
             stepExecutions: prev.stepExecutions.map(se => se === latest ? { ...se, status: 'Running' } : se),
           };
         }
         return {
           ...prev,
+          status: 'Running',
+          currentStepIndex: ev.stepIndex,
           stepExecutions: [
             ...prev.stepExecutions,
             {
@@ -95,19 +134,41 @@ const WorkflowExecutionPage: React.FC = () => {
 
     const offCompleted = onWorkflowStepCompleted(ev => {
       if (ev.workflowExecutionId !== executionId) return;
-      // Refetch to get condition output
-      getWorkflowExecution(executionId)
-        .then(exec => setExecution(exec))
-        .catch(() => {});
+      setExecution(prev => {
+        if (!prev || prev.status === 'Cancelled') return prev;
+        return {
+          ...prev,
+          stepExecutions: updateLatestStepExecutionStatus(
+            prev.stepExecutions,
+            ev.stepIndex,
+            ev.status as WorkflowStepExecution['status'],
+          ),
+        };
+      });
+      resyncExecution();
     });
 
     const offStatus = onWorkflowExecutionStatusChanged(ev => {
       if (ev.workflowExecutionId !== executionId) return;
-      setExecution(prev => prev ? { ...prev, status: ev.status as WorkflowExecution['status'] } : prev);
+      setExecution(prev => {
+        if (!prev || prev.status === 'Cancelled') return prev;
+        const status = ev.status as WorkflowExecution['status'];
+        return {
+          ...prev,
+          status,
+          stepExecutions: status === 'WaitingForInput'
+            ? updateLatestStepExecutionStatus(prev.stepExecutions, prev.currentStepIndex, 'WaitingForInput')
+            : status === 'Running'
+              ? updateLatestStepExecutionStatus(prev.stepExecutions, prev.currentStepIndex, 'Running')
+            : prev.stepExecutions,
+        };
+      });
+      if (ev.status !== 'Running') resyncExecution();
     });
 
     const offJobAssigned = onWorkflowStepJobAssigned(ev => {
       if (ev.workflowExecutionId !== executionId) return;
+      executionRefreshRequestId.current += 1;
       setExecution(prev => {
         if (!prev) return prev;
         const matches = prev.stepExecutions.filter(se => se.stepIndex === ev.stepIndex);
@@ -115,13 +176,17 @@ const WorkflowExecutionPage: React.FC = () => {
         if (!latest) return prev;
         return {
           ...prev,
-          stepExecutions: prev.stepExecutions.map(se => se === latest ? { ...se, jobId: ev.jobId } : se),
+          status: 'Running',
+          currentStepIndex: ev.stepIndex,
+          stepExecutions: prev.stepExecutions.map(se => se === latest
+            ? { ...se, jobId: ev.jobId, status: 'Running' }
+            : se),
         };
       });
     });
 
     return () => { offStarted(); offCompleted(); offStatus(); offJobAssigned(); };
-  }, [isSignalRReady, executionId]);
+  }, [executionId, loadState, resyncExecution]);
 
   const handleStop = async () => {
     if (!execution?.workflowJobId) return;
@@ -135,9 +200,10 @@ const WorkflowExecutionPage: React.FC = () => {
     }
   };
 
-  const handleNodeClick = (stepId: string, step: WorkflowStep) => {
-    setSelectedStep(prev => prev?.id === stepId ? null : step);
-  };
+  const handleNodeClick = useCallback((stepId: string, _step: WorkflowStep, jobId?: string) => {
+    setSelectedStepId(prev => prev === stepId ? null : stepId);
+    setSelectedJobId(prev => prev === undefined || stepId !== selectedStepId ? jobId : undefined);
+  }, [selectedStepId]);
 
   const isStoppable = execution?.status === 'Running' || execution?.status === 'WaitingForInput';
 
@@ -190,7 +256,7 @@ const WorkflowExecutionPage: React.FC = () => {
 
       {/* Canvas + side panel */}
       <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 min-w-0 overflow-hidden">
           <WorkflowExecutionCanvas
             definition={definition}
             execution={execution}
@@ -202,7 +268,18 @@ const WorkflowExecutionPage: React.FC = () => {
           <JobDetailPanel
             step={selectedStep}
             jobId={selectedJobId}
-            onClose={() => setSelectedStep(null)}
+            stepExecutionStatus={
+              execution.status === 'Cancelled' &&
+              selectedStepExecution?.status !== 'Completed' &&
+              selectedStepExecution?.status !== 'Failed' &&
+              selectedStepExecution?.status !== 'Cancelled'
+                ? 'Cancelled'
+                : selectedStepExecution?.status
+            }
+            onClose={() => {
+              setSelectedStepId(null);
+              setSelectedJobId(undefined);
+            }}
           />
         )}
       </div>

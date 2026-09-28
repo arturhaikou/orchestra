@@ -227,11 +227,15 @@
             <tbody>
               <tr><td><span class="badge badge-indigo">Pending</span></td><td>Step queued, waiting for the previous node to complete</td></tr>
               <tr><td><span class="badge badge-cyan">Running</span></td><td>Agent is actively executing this step</td></tr>
+              <tr><td><span class="badge" style="background:rgba(234,179,8,0.12);color:rgb(234,179,8);border:1px solid rgba(234,179,8,0.3);">WaitingForInput</span></td><td>Execution is paused at a human approval or input step</td></tr>
               <tr><td><span class="badge badge-emerald">Completed</span></td><td>Step finished successfully; output passed to next node</td></tr>
               <tr><td><span class="badge" style="background:rgba(239,68,68,0.12);color:rgb(239,68,68);border:1px solid rgba(239,68,68,0.3);">Failed</span></td><td>Step encountered an error; workflow halted at this node</td></tr>
             </tbody>
           </table>
         </div>
+        <p style="margin-top:1rem;">
+          Human approval pauses the execution until a decision is submitted; the execution returns to <strong>Running</strong> as it continues. Conditional and approval branches can route back to an earlier node, whose latest attempt is reflected in the execution view.
+        </p>
       </main>
     </div>
 

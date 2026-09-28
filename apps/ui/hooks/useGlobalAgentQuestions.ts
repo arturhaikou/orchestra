@@ -1,17 +1,23 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { GlobalAgentQuestion } from '../types';
 import { getGlobalPendingQuestions, onQuestionAnswered, onQuestionsRefreshNeeded } from '../services/agentQuestionService';
-import { onGlobalAgentQuestionAsked, onGlobalAgentQuestionResolved, onWorkflowExecutionStatusChanged, onJobStatusChanged, GlobalAgentQuestionEvent } from '../services/signalRService';
+import { onConnectionReady, onGlobalAgentQuestionAsked, onGlobalAgentQuestionResolved, onWorkflowExecutionStatusChanged, onJobStatusChanged, GlobalAgentQuestionEvent } from '../services/signalRService';
 
 export function useGlobalAgentQuestions() {
   const [questions, setQuestions] = useState<GlobalAgentQuestion[]>([]);
+  const fetchRequestId = useRef(0);
+  const changeVersion = useRef(0);
 
   const fetchInitial = useCallback(async () => {
+    const requestId = ++fetchRequestId.current;
+    const versionAtStart = changeVersion.current;
     try {
       const data = await getGlobalPendingQuestions();
-      setQuestions(data);
-    } catch {
-      setQuestions([]);
+      if (requestId === fetchRequestId.current && versionAtStart === changeVersion.current) {
+        setQuestions(data);
+      }
+    } catch (error) {
+      console.error('Failed to load pending agent questions:', error);
     }
   }, []);
 
@@ -19,8 +25,11 @@ export function useGlobalAgentQuestions() {
     fetchInitial();
   }, [fetchInitial]);
 
+  useEffect(() => onConnectionReady(fetchInitial), [fetchInitial]);
+
   useEffect(() => {
     const unsub = onGlobalAgentQuestionAsked((event: GlobalAgentQuestionEvent) => {
+      changeVersion.current += 1;
       const newQuestion: GlobalAgentQuestion = {
         workspaceId: event.workspaceId,
         workspaceName: event.workspaceName,
@@ -40,6 +49,7 @@ export function useGlobalAgentQuestions() {
   }, []);
 
   const removeQuestion = useCallback((questionId: string) => {
+    changeVersion.current += 1;
     setQuestions(prev => prev.filter(q => q.questionId !== questionId));
   }, []);
 

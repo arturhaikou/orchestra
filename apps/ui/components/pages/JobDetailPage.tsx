@@ -5,8 +5,6 @@ import { marked } from 'marked';
 import { JobStep, JobStepType } from '../../types';
 import { cancelJob } from '../../services/jobService';
 import { useJobDetail } from '../../hooks/useJobDetail';
-import { useSignalRReady } from '../../hooks/useSignalRReady';
-import { onJobStepAdded, onJobStatusChanged } from '../../services/signalRService';
 import { useAIUsageByJob } from '../../hooks/useAIUsage';
 import { PROVIDER_LABELS } from '../../services/aiUsageService';
 import JobStatusBadge from '../jobs/JobStatusBadge';
@@ -161,7 +159,6 @@ const JobDetailPage: React.FC = () => {
   const { workspaceId, jobId } = useParams<{ workspaceId: string; jobId: string }>();
   const navigate = useNavigate();
   const { job, isLoading, error, refetch } = useJobDetail(jobId!);
-  const isSignalRReady = useSignalRReady();
   const [cancelling, setCancelling] = useState(false);
   const [followUpOpen, setFollowUpOpen] = useState(false);
 
@@ -178,18 +175,6 @@ const JobDetailPage: React.FC = () => {
       setCancelling(false);
     }
   };
-
-  useEffect(() => {
-    if (!job || !isSignalRReady) return;
-    
-    const offStep = onJobStepAdded((data) => {
-      if (data.jobId === jobId) refetch();
-    });
-    const offStatus = onJobStatusChanged((data) => {
-      if (data.jobId === jobId) refetch();
-    });
-    return () => { offStep(); offStatus(); };
-  }, [jobId, job, isSignalRReady, refetch]);
 
   if (!workspaceId || !jobId) return null;
   if (isLoading) return <div className="flex-1 flex items-center justify-center text-textMuted">Loading...</div>;

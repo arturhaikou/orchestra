@@ -33,6 +33,13 @@ public class WorkflowStepExecution
         JobId = jobId;
     }
 
+    public void MarkRunning()
+    {
+        Status = WorkflowExecutionStatus.Running;
+        StartedAt = DateTime.UtcNow;
+        CompletedAt = null;
+    }
+
     public void MarkCompleted(string? output)
     {
         Status = WorkflowExecutionStatus.Completed;
@@ -47,6 +54,17 @@ public class WorkflowStepExecution
     public void MarkFailed()
     {
         Status = WorkflowExecutionStatus.Failed;
+        CompletedAt = DateTime.UtcNow;
+    }
+
+    public void MarkCancelled()
+    {
+        if (Status is WorkflowExecutionStatus.Completed or
+            WorkflowExecutionStatus.Failed or
+            WorkflowExecutionStatus.Cancelled)
+            return;
+
+        Status = WorkflowExecutionStatus.Cancelled;
         CompletedAt = DateTime.UtcNow;
     }
 

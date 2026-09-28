@@ -6,10 +6,11 @@ import AgentQuestionModal from './AgentQuestionModal';
 interface Props {
   questions: GlobalAgentQuestion[];
   onQuestionAnswered: (questionId: string) => void;
+  onClose: () => void;
   position?: { top: number; right: number };
 }
 
-const AgentNotificationsPanel: React.FC<Props> = ({ questions, onQuestionAnswered, position = { top: 0, right: 0 } }) => {
+const AgentNotificationsPanel: React.FC<Props> = ({ questions, onQuestionAnswered, onClose, position = { top: 0, right: 0 } }) => {
   const [selectedQuestion, setSelectedQuestion] = useState<AgentQuestion | null>(null);
 
   const openQuestion = (q: GlobalAgentQuestion) => {
@@ -68,7 +69,7 @@ const AgentNotificationsPanel: React.FC<Props> = ({ questions, onQuestionAnswere
             )}
           </h3>
           <button
-            onClick={() => {}}
+            onClick={onClose}
             className="text-textMuted hover:text-text p-1 rounded hover:bg-surfaceHighlight transition-colors"
             aria-label="Close panel"
           >

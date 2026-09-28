@@ -75,6 +75,12 @@ public class WorkflowExecutionRepository : IWorkflowExecutionRepository
             .FirstOrDefaultAsync(s => s.JobId == jobId, cancellationToken);
     }
 
+    public async Task<WorkflowStepExecution?> GetStepExecutionByIdAsync(Guid stepExecutionId, CancellationToken cancellationToken = default)
+    {
+        return await _context.WorkflowStepExecutions
+            .FirstOrDefaultAsync(s => s.Id == stepExecutionId, cancellationToken);
+    }
+
     public async Task AddStepExecutionAsync(WorkflowStepExecution stepExecution, CancellationToken cancellationToken = default)
     {
         await _context.WorkflowStepExecutions.AddAsync(stepExecution, cancellationToken);

@@ -11,6 +11,7 @@ public interface IWorkflowExecutionRepository
     Task UpdateAsync(WorkflowExecution execution, CancellationToken cancellationToken = default);
     Task<List<WorkflowStepExecution>> GetStepExecutionsByExecutionIdAsync(Guid workflowExecutionId, CancellationToken cancellationToken = default);
     Task<WorkflowStepExecution?> GetStepExecutionByJobIdAsync(Guid jobId, CancellationToken cancellationToken = default);
+    Task<WorkflowStepExecution?> GetStepExecutionByIdAsync(Guid stepExecutionId, CancellationToken cancellationToken = default);
     Task AddStepExecutionAsync(WorkflowStepExecution stepExecution, CancellationToken cancellationToken = default);
     Task UpdateStepExecutionAsync(WorkflowStepExecution stepExecution, CancellationToken cancellationToken = default);
 }

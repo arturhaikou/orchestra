@@ -4,6 +4,7 @@ import { Search, Sun, Moon, Menu } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import ConnectionStatusBadge from './ConnectionStatusBadge';
 import AgentQuestionsBell from './notifications/AgentQuestionsBell';
+import WorkflowApprovalsBell from './notifications/WorkflowApprovalsBell';
 
 interface HeaderProps {
     isDarkMode: boolean;
@@ -55,6 +56,7 @@ const Header: React.FC<HeaderProps> = ({ isDarkMode, toggleTheme, toggleSidebar,
              </button>
 
              <AgentQuestionsBell />
+             <WorkflowApprovalsBell />
           </div>
         </header>
     );

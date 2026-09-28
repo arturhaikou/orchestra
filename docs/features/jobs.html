@@ -146,7 +146,7 @@
 
         <h2 id="realtime-updates" style="margin-top:2.5rem">Real-time Updates via SignalR</h2>
         <p>
-          The UI connects to the API via <strong>SignalR WebSockets</strong>. The Worker publishes events to <strong>Redis</strong>, which the API relays to subscribed clients. This means job status updates appear in the browser <em>without refreshing</em>.
+          The UI connects to the API via <strong>SignalR WebSockets</strong>. The Worker publishes events to <strong>Redis</strong>, which the API relays to subscribed clients. This means job status updates appear in the browser <em>without refreshing</em>. After a connection or reconnection, API-backed views refresh from the current server state so brief network interruptions do not leave them stale. Transient toast notifications are not replayed.
         </p>
 
         <div class="feature-grid feature-grid-2" style="margin-top:1rem;margin-bottom:2rem;">

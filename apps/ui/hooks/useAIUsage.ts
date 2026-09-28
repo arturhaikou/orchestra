@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AIUsageRecord, AIUsageSummary, getAIUsage, getAIUsageSummary } from '../services/aiUsageService';
-import { onAIUsageUpdated } from '../services/signalRService';
+import { onAIUsageUpdated, onConnectionReady } from '../services/signalRService';
 
 export const useAIUsage = (from?: Date, to?: Date, workspaceId?: string) => {
   const [records, setRecords] = useState<AIUsageRecord[]>([]);
@@ -33,6 +33,8 @@ export const useAIUsage = (from?: Date, to?: Date, workspaceId?: string) => {
     return onAIUsageUpdated(() => fetchAll());
   }, [fetchAll]);
 
+  useEffect(() => onConnectionReady(() => fetchAll()), [fetchAll]);
+
   return { records, summary, isLoading, error, refetch: fetchAll };
 };
 
@@ -63,6 +65,8 @@ export const useAIUsageByJob = (jobId: string) => {
   useEffect(() => {
     return onAIUsageUpdated(() => fetchRecords());
   }, [fetchRecords]);
+
+  useEffect(() => onConnectionReady(() => fetchRecords()), [fetchRecords]);
 
   return { records, isLoading, error };
 };

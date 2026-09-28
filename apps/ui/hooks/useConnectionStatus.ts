@@ -27,11 +27,7 @@ export const useConnectionStatus = (
       previousStatus = newStatus;
     };
 
-    onConnectionStatusChange(handleStatusChange);
-
-    return () => {
-      onConnectionStatusChange(() => {});
-    };
+    return onConnectionStatusChange(handleStatusChange);
   }, [workspaceId]);
 
   return { status };

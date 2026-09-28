@@ -36,7 +36,7 @@ export interface CreateWorkflowStepPayload {
   instructionOverride?: string | null;
   passPreviousOutput: boolean;
   systemTools?: string[] | null;
-  type?: 'Agent' | 'Condition';
+  type?: 'Agent' | 'Condition' | 'HumanApproval';
   condition?: string | null;
   trueNextClientId?: string | null;
   falseNextClientId?: string | null;

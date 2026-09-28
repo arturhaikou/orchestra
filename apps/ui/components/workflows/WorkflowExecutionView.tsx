@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { WorkflowDefinition, WorkflowExecution, WorkflowExecutionStatus } from '../../types';
 import { getWorkflowDefinition, getWorkflowExecutionsByTicket } from '../../services/workflowService';
 import { Loader2, CheckCircle2, XCircle, Clock, Pause, ArrowDown } from 'lucide-react';
@@ -7,6 +7,8 @@ import {
   onWorkflowStepCompleted,
   onWorkflowExecutionStatusChanged,
 } from '../../services/signalRService';
+import { getLatestStepExecution, updateLatestStepExecutionStatus } from '../../utils/workflowStepExecution';
+import useWorkflowExecutionResync from '../../hooks/useWorkflowExecutionResync';
 
 interface WorkflowExecutionViewProps {
   ticketId: string;
@@ -44,56 +46,95 @@ const WorkflowExecutionView: React.FC<WorkflowExecutionViewProps> = ({ ticketId,
   const [definition, setDefinition] = useState<WorkflowDefinition | null>(null);
   const [execution, setExecution] = useState<WorkflowExecution | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const loadRequestId = useRef(0);
+
+  const loadData = useCallback(async (showLoading = false) => {
+    const requestId = ++loadRequestId.current;
+    if (showLoading) setIsLoading(true);
+    try {
+      const [def, execs] = await Promise.all([
+        getWorkflowDefinition(workflowDefinitionId),
+        getWorkflowExecutionsByTicket(ticketId),
+      ]);
+      if (requestId !== loadRequestId.current) return;
+      setDefinition(def);
+      setExecution(execs[execs.length - 1] ?? null);
+    } catch (error) {
+      console.error('Failed to load workflow execution for ticket:', error);
+    } finally {
+      if (requestId === loadRequestId.current) setIsLoading(false);
+    }
+  }, [ticketId, workflowDefinitionId]);
+
+  const resyncExecution = useWorkflowExecutionResync({
+    status: execution?.status,
+    enabled: !isLoading,
+    refresh: loadData,
+  });
 
   useEffect(() => {
-    setIsLoading(true);
-    Promise.all([
-      getWorkflowDefinition(workflowDefinitionId),
-      getWorkflowExecutionsByTicket(ticketId),
-    ])
-      .then(([def, execs]) => {
-        setDefinition(def);
-        if (execs.length > 0) setExecution(execs[execs.length - 1]);
-      })
-      .catch(console.error)
-      .finally(() => setIsLoading(false));
-  }, [ticketId, workflowDefinitionId]);
+    void loadData(true);
+    return () => { loadRequestId.current += 1; };
+  }, [loadData]);
 
   useEffect(() => {
     const offStepStarted = onWorkflowStepStarted(event => {
       if (event.ticketId !== ticketId) return;
       setExecution(prev => {
-        if (!prev) return prev;
+        if (!prev || prev.id !== event.workflowExecutionId || prev.status === 'Cancelled') return prev;
+        const latest = getLatestStepExecution(prev.stepExecutions, event.stepIndex);
+        const stepExecutions = latest
+          ? updateLatestStepExecutionStatus(prev.stepExecutions, event.stepIndex, 'Running')
+          : [
+              ...prev.stepExecutions,
+              {
+                id: `temp-${event.stepIndex}-${prev.stepExecutions.length}`,
+                workflowExecutionId: prev.id,
+                stepIndex: event.stepIndex,
+                status: 'Running' as const,
+                startedAt: new Date().toISOString(),
+              },
+            ];
         return {
           ...prev,
           status: 'Running',
           currentStepIndex: event.stepIndex,
-          stepExecutions: prev.stepExecutions.map(se =>
-            se.stepIndex === event.stepIndex ? { ...se, status: 'Running' } : se
-          ),
+          stepExecutions,
         };
       });
+      resyncExecution();
     });
 
     const offStepCompleted = onWorkflowStepCompleted(event => {
       if (event.ticketId !== ticketId) return;
       setExecution(prev => {
-        if (!prev) return prev;
+        if (!prev || prev.id !== event.workflowExecutionId || prev.status === 'Cancelled') return prev;
         return {
           ...prev,
-          stepExecutions: prev.stepExecutions.map(se =>
-            se.stepIndex === event.stepIndex ? { ...se, status: event.status as WorkflowExecutionStatus } : se
+          stepExecutions: updateLatestStepExecutionStatus(
+            prev.stepExecutions,
+            event.stepIndex,
+            event.status as WorkflowExecutionStatus,
           ),
         };
       });
+      resyncExecution();
     });
 
     const offStatusChanged = onWorkflowExecutionStatusChanged(event => {
       if (event.ticketId !== ticketId) return;
       setExecution(prev => {
-        if (!prev) return prev;
-        return { ...prev, status: event.status as WorkflowExecutionStatus };
+        if (!prev || prev.id !== event.workflowExecutionId || prev.status === 'Cancelled') return prev;
+        const status = event.status as WorkflowExecutionStatus;
+        return {
+          ...prev,
+          status,
+          stepExecutions: status === 'WaitingForInput'
+            ? updateLatestStepExecutionStatus(prev.stepExecutions, prev.currentStepIndex, status)
+            : prev.stepExecutions,
+        };
       });
+      resyncExecution();
     });
 
     return () => {
@@ -101,7 +142,7 @@ const WorkflowExecutionView: React.FC<WorkflowExecutionViewProps> = ({ ticketId,
       offStepCompleted();
       offStatusChanged();
     };
-  }, [ticketId]);
+  }, [ticketId, resyncExecution]);
 
   if (isLoading) {
     return (
@@ -116,9 +157,14 @@ const WorkflowExecutionView: React.FC<WorkflowExecutionViewProps> = ({ ticketId,
 
   const getStepStatus = (stepIndex: number): string => {
     if (!execution) return 'Pending';
-    const se = execution.stepExecutions.find(s => s.stepIndex === stepIndex);
+    const se = getLatestStepExecution(execution.stepExecutions, stepIndex);
     const status = se?.status ?? 'Pending';
-    if (status === 'Running' && execution.status === 'Cancelled') return 'Cancelled';
+    if (
+      execution.status === 'Cancelled' &&
+      status !== 'Completed' &&
+      status !== 'Failed' &&
+      status !== 'Cancelled'
+    ) return 'Cancelled';
     return status;
   };
 

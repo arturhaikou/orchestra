@@ -39,6 +39,9 @@ public class WorkflowStep
         if (stepType == WorkflowStepType.Agent && (agentId == null || agentId == Guid.Empty))
             throw new ArgumentException("Agent ID is required for Agent steps.", nameof(agentId));
 
+        if (stepType == WorkflowStepType.HumanApproval && agentId.HasValue && agentId != Guid.Empty)
+            agentId = null;
+
         return new WorkflowStep
         {
             Id = id == Guid.Empty ? Guid.NewGuid() : id,
@@ -70,6 +73,9 @@ public class WorkflowStep
     {
         if (stepType == WorkflowStepType.Agent && (agentId == null || agentId == Guid.Empty))
             throw new ArgumentException("Agent ID is required for Agent steps.", nameof(agentId));
+
+        if (stepType == WorkflowStepType.HumanApproval && agentId.HasValue && agentId != Guid.Empty)
+            agentId = null;
 
         Order = order;
         AgentId = agentId;

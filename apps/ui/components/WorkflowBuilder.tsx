@@ -25,7 +25,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   Plus, Trash2, Loader2, Save, ArrowLeft, AlertTriangle,
-  ToggleLeft, ToggleRight, Bot, X, Search, GitBranch, Layout,
+  ToggleLeft, ToggleRight, Bot, X, Search, GitBranch, Layout, CheckCircle,
 } from 'lucide-react';
 import { WorkflowDefinition, Agent, PendingWorkflowTemplate } from '../types';
 import {
@@ -37,6 +37,7 @@ import {
   CreateWorkflowStepPayload,
 } from '../services/workflowService';
 import { getAgents } from '../services/agentService';
+import { getOrthogonalRoute, type GraphRect } from '../utils/workflowGraphLayout';
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 
@@ -60,6 +61,7 @@ const EMERALD = '#10b981';
 const RED     = '#ef4444';
 const INDIGO  = '#6366f1';
 const AMBER   = '#f59e0b';
+const VIOLET  = '#9333ea';
 
 // ── Canvas styles (injected once) ─────────────────────────────────────────────
 
@@ -111,6 +113,13 @@ interface AgentStepNodeData {
 
 interface ConditionNodeData {
   condition: string;
+  maxRetries?: number | null;
+  forceFreshContextOnRetry?: boolean;
+  isNew?: boolean;
+  [key: string]: unknown;
+}
+
+interface HumanApprovalNodeData {
   maxRetries?: number | null;
   forceFreshContextOnRetry?: boolean;
   isNew?: boolean;
@@ -218,6 +227,25 @@ function serializeGraph(nodes: Node[], edges: Edge[]): CreateWorkflowStepPayload
         forceFreshContextOnRetry: d.forceFreshContextOnRetry ?? false,
       });
       [trueNext, falseNext].forEach(n => { if (n) visit(n); });
+    } else if (node.type === 'humanApproval') {
+      const d = node.data as HumanApprovalNodeData;
+      const approveNext = handleAdj.get(`${nodeId}__approve`);
+      const rejectNext = handleAdj.get(`${nodeId}__reject`);
+      result.push({
+        clientId: extractId(nodeId),
+        order: result.length,
+        agentId: null,
+        instructionOverride: null,
+        passPreviousOutput: false,
+        systemTools: null,
+        type: 'HumanApproval',
+        condition: null,
+        trueNextClientId: approveNext && !approveNext.startsWith('end') ? extractId(approveNext) : null,
+        falseNextClientId: rejectNext && !rejectNext.startsWith('end') ? extractId(rejectNext) : null,
+        maxRetries: d.maxRetries ?? null,
+        forceFreshContextOnRetry: d.forceFreshContextOnRetry ?? false,
+      });
+      [approveNext, rejectNext].forEach(n => { if (n) visit(n); });
     }
   }
 
@@ -233,9 +261,9 @@ function computeAutoLayout(nodes: Node[], edges: Edge[]): Map<string, { x: numbe
 
   nodes.forEach(n => {
     const w = (n.type === 'startNode' || n.type === 'endNode') ? PILL_W
-             : n.type === 'condition' ? 210 : STEP_W;
+             : (n.type === 'condition' || n.type === 'humanApproval') ? 210 : STEP_W;
     const h = (n.type === 'startNode' || n.type === 'endNode') ? 38
-             : n.type === 'condition' ? 80 : 72;
+             : (n.type === 'condition' || n.type === 'humanApproval') ? 80 : 72;
     g.setNode(n.id, { width: w, height: h });
   });
 
@@ -489,62 +517,32 @@ const ConditionNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 // ── Custom Edge ───────────────────────────────────────────────────────────────
 
 const WorkflowEdge: React.FC<EdgeProps> = ({
-  id, sourceX, sourceY, targetX, targetY, markerEnd, style, selected, data,
+  id, source, target, sourceX, sourceY, targetX, targetY, markerEnd, style, selected, data,
 }) => {
-  const { deleteElements, setEdges, screenToFlowPosition } = useReactFlow();
+  const { deleteElements, getNodes } = useReactFlow();
   const [hovered, setHovered] = useState(false);
-  const isDragging = useRef(false);
-
-  const midOffsetX = (data?.midOffsetX as number) ?? 0;
-  const midOffsetY = (data?.midOffsetY as number) ?? 0;
   const isBackward = !!(data?.isBackward);
 
-  const ctrlX = (sourceX + targetX) / 2 + midOffsetX;
-  const ctrlY = (sourceY + targetY) / 2 + midOffsetY;
-  const edgePath = `M ${sourceX},${sourceY} Q ${ctrlX},${ctrlY} ${targetX},${targetY}`;
-
-  // midpoint along a quadratic bezier at t=0.5
-  const midX = 0.25 * sourceX + 0.5 * ctrlX + 0.25 * targetX;
-  const midY = 0.25 * sourceY + 0.5 * ctrlY + 0.25 * targetY;
-
-  const showHandle = (selected || hovered) && !isDragging.current;
-
-  const onBendMouseDown = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    isDragging.current = true;
-    let prevX = e.clientX;
-    let prevY = e.clientY;
-
-    const onMove = (me: MouseEvent) => {
-      const prev = screenToFlowPosition({ x: prevX, y: prevY });
-      const curr = screenToFlowPosition({ x: me.clientX, y: me.clientY });
-      const dx = curr.x - prev.x;
-      const dy = curr.y - prev.y;
-      prevX = me.clientX;
-      prevY = me.clientY;
-      setEdges(eds => eds.map(ed =>
-        ed.id === id
-          ? { ...ed, data: { ...ed.data, midOffsetX: ((ed.data?.midOffsetX as number) ?? 0) + dx, midOffsetY: ((ed.data?.midOffsetY as number) ?? 0) + dy } }
-          : ed
-      ));
-    };
-
-    const onUp = () => {
-      isDragging.current = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
-
-  const onBendDblClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setEdges(eds => eds.map(ed =>
-      ed.id === id ? { ...ed, data: { ...ed.data, midOffsetX: 0, midOffsetY: 0 } } : ed
-    ));
-  };
+  const nodes = getNodes();
+  const obstacles: GraphRect[] = nodes
+    .filter(node => node.id !== source && node.id !== target)
+    .map(node => {
+      const width = node.measured?.width ?? (node.type === 'condition' || node.type === 'humanApproval' ? 210 : node.type === 'startNode' || node.type === 'endNode' ? PILL_W : STEP_W);
+      const height = node.measured?.height ?? (node.type === 'condition' || node.type === 'humanApproval' ? 80 : node.type === 'startNode' || node.type === 'endNode' ? 38 : 72);
+      return {
+        left: node.position.x,
+        top: node.position.y,
+        right: node.position.x + width,
+        bottom: node.position.y + height,
+      };
+    });
+  const edgePath = getOrthogonalRoute(
+    { x: sourceX, y: sourceY },
+    { x: targetX, y: targetY },
+    { obstacles, radius: 10 },
+  );
+  const midX = (sourceX + targetX) / 2;
+  const midY = (sourceY + targetY) / 2;
 
   return (
     <>
@@ -565,24 +563,6 @@ const WorkflowEdge: React.FC<EdgeProps> = ({
         style={isBackward ? { stroke: 'rgba(245,158,11,0.7)', strokeWidth: 2, strokeDasharray: '6 3' } : style}
       />
       <EdgeLabelRenderer>
-        {/* Bend handle */}
-        {(selected || hovered) && (
-          <div
-            style={{
-              position: 'absolute',
-              transform: `translate(-50%,-50%) translate(${midX}px,${midY}px)`,
-              pointerEvents: 'all',
-              width: 10, height: 10, borderRadius: '50%',
-              background: INDIGO, border: '2px solid white',
-              cursor: 'grab', zIndex: 5,
-              opacity: showHandle ? 1 : 0,
-              transition: 'opacity .15s',
-            }}
-            onMouseDown={onBendMouseDown}
-            onDoubleClick={onBendDblClick}
-            title="Drag to bend · Double-click to straighten"
-          />
-        )}
         {/* Delete button */}
         {selected && (
           <button
@@ -607,6 +587,98 @@ const WorkflowEdge: React.FC<EdgeProps> = ({
   );
 };
 
+const HumanApprovalNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+  const { setNodes, deleteElements } = useReactFlow();
+  const d = data as HumanApprovalNodeData;
+
+  useEffect(() => {
+    if (!d.isNew) return;
+    const timer = setTimeout(() => {
+      setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, isNew: false } } : n));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div style={{
+      width: 210,
+      background: t.surface,
+      borderRadius: 10,
+      border: `1.5px solid ${selected ? VIOLET : 'rgba(147,51,234,0.32)'}`,
+      boxShadow: selected
+        ? `0 0 0 3px rgba(147,51,234,0.2), 0 8px 24px rgba(0,0,0,0.18)`
+        : '0 2px 10px rgba(0,0,0,0.1)',
+      overflow: 'visible',
+      transition: 'border-color .15s, box-shadow .15s',
+      animation: d.isNew ? 'wf-enter .22s ease-out forwards' : undefined,
+      position: 'relative',
+    }}>
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: VIOLET, borderRadius: '10px 0 0 10px' }} />
+
+      <Handle type="target" position={Position.Top} className="wf-handle-violet" style={{ ...HANDLE_INDIGO, top: -6 }} />
+
+      <div style={{ padding: '10px 12px 6px 18px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <div style={{
+            width: 28, height: 28, borderRadius: 7, flexShrink: 0,
+            background: 'rgba(147,51,234,0.12)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <CheckCircle size={14} color={VIOLET} />
+          </div>
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: t.text, lineHeight: 1.3 }}>Approval</p>
+            <p style={{
+              margin: '3px 0 0', fontSize: 10, lineHeight: 1.3,
+              color: t.textSec,
+              fontStyle: 'normal',
+              overflow: 'hidden', textOverflow: 'ellipsis',
+              display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+            }}>
+              Wait for user decision
+            </p>
+          </div>
+
+          <button
+            onClick={e => { e.stopPropagation(); deleteElements({ nodes: [{ id }] }); }}
+            style={{
+              padding: 3, border: 'none', background: 'transparent',
+              cursor: 'pointer', color: t.textTert, display: 'flex',
+              borderRadius: 5, flexShrink: 0, transition: 'color .1s, background .1s',
+            }}
+            onMouseEnter={e => { const b = e.currentTarget; b.style.color = RED; b.style.background = 'rgba(239,68,68,0.1)'; }}
+            onMouseLeave={e => { const b = e.currentTarget; b.style.color = t.textTert; b.style.background = 'transparent'; }}
+          >
+            <X size={11} />
+          </button>
+        </div>
+      </div>
+
+      {/* Branch labels */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 20px 10px', fontSize: 9, fontWeight: 600 }}>
+        <span style={{ color: RED }}>Reject</span>
+        <span style={{ color: EMERALD }}>Approve</span>
+      </div>
+
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="reject"
+        className="wf-handle-violet"
+        style={{ ...HANDLE_INDIGO, bottom: -6, left: '30%', border: `2.5px solid ${RED}` }}
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="approve"
+        className="wf-handle-violet"
+        style={{ ...HANDLE_INDIGO, bottom: -6, left: '70%', border: `2.5px solid ${EMERALD}` }}
+      />
+    </div>
+  );
+};
+
 // ── Stable type registries ────────────────────────────────────────────────────
 
 const nodeTypes = {
@@ -614,6 +686,7 @@ const nodeTypes = {
   endNode: EndNode,
   agentStep: AgentStepNode,
   condition: ConditionNode,
+  humanApproval: HumanApprovalNode,
 };
 
 const edgeTypes = { wfEdge: WorkflowEdge };
@@ -693,6 +766,9 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
     if (nodeType === 'condition') {
       const id = `cond-${crypto.randomUUID()}`;
       setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', maxRetries: null, forceFreshContextOnRetry: false, isNew: true } as ConditionNodeData }]);
+    } else if (nodeType === 'humanApproval') {
+      const id = `approval-${crypto.randomUUID()}`;
+      setRfNodes(prev => [...prev, { id, type: 'humanApproval', position, data: { maxRetries: null, forceFreshContextOnRetry: false, isNew: true } as HumanApprovalNodeData }]);
     } else if (nodeType === 'end') {
       const id = `end-${crypto.randomUUID()}`;
       setRfNodes(prev => [...prev, { id, type: 'endNode', position, data: {} }]);
@@ -710,7 +786,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
     }
   };
 
-  const updateSelectedData = useCallback((patch: Partial<AgentStepNodeData | ConditionNodeData>) => {
+  const updateSelectedData = useCallback((patch: Partial<AgentStepNodeData | ConditionNodeData | HumanApprovalNodeData>) => {
     if (!selectedNodeId) return;
     setRfNodes(prev => prev.map(n =>
       n.id === selectedNodeId ? { ...n, data: { ...n.data, ...patch } } : n
@@ -849,6 +925,20 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
 
             <button
               draggable
+              onDragStart={e => { e.dataTransfer.setData('application/node-type', 'humanApproval'); e.dataTransfer.effectAllowed = 'copy'; }}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 9, padding: '7px 8px', borderRadius: 8, border: `1px dashed rgba(147,51,234,0.45)`, background: 'rgba(147,51,234,0.06)', cursor: 'grab', textAlign: 'left', marginBottom: 4 }}
+            >
+              <div style={{ width: 26, height: 26, borderRadius: 6, background: 'rgba(147,51,234,0.14)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CheckCircle size={13} color={VIOLET} />
+              </div>
+              <div>
+                <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: t.textSec }}>Approval</p>
+                <p style={{ margin: 0, fontSize: 10, color: t.textTert }}>Human approval</p>
+              </div>
+            </button>
+
+            <button
+              draggable
               onDragStart={e => { e.dataTransfer.setData('application/node-type', 'end'); e.dataTransfer.effectAllowed = 'copy'; }}
               style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 9, padding: '7px 8px', borderRadius: 8, border: `1px dashed rgba(239,68,68,0.4)`, background: 'rgba(239,68,68,0.06)', cursor: 'grab', textAlign: 'left' }}
             >
@@ -951,20 +1041,22 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
             <Controls style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 8, overflow: 'hidden' }} />
             <MiniMap
               style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 8 }}
-              nodeColor={n => n.type === 'condition' ? AMBER : n.type === 'startNode' ? EMERALD : n.type === 'endNode' ? RED : INDIGO}
+              nodeColor={n => n.type === 'condition' ? AMBER : n.type === 'humanApproval' ? VIOLET : n.type === 'startNode' ? EMERALD : n.type === 'endNode' ? RED : INDIGO}
               maskColor="rgba(148,163,184,0.07)"
             />
           </ReactFlow>
         </div>
 
         {/* Right config panel */}
-        {selectedNode && (selectedNode.type === 'agentStep' || selectedNode.type === 'condition') && (
+        {selectedNode && (selectedNode.type === 'agentStep' || selectedNode.type === 'condition' || selectedNode.type === 'humanApproval') && (
           <div style={{ width: 288, background: t.surface, borderLeft: `1px solid ${t.border}`, display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: `1px solid ${t.border}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {selectedNode.type === 'agentStep'
                   ? <><Bot size={14} color={INDIGO} /><span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>Agent Step</span></>
-                  : <><GitBranch size={14} color={AMBER} /><span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>Condition</span></>
+                  : selectedNode.type === 'condition'
+                  ? <><GitBranch size={14} color={AMBER} /><span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>Condition</span></>
+                  : <><CheckCircle size={14} color={VIOLET} /><span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>Approval</span></>
                 }
               </div>
               <button
@@ -1093,6 +1185,48 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
                       />
                       <p style={{ margin: '6px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>
                         Limits how many times the False branch can loop back. Leave empty for unlimited.
+                      </p>
+                    </div>
+                    <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 10, background: t.surfaceHl, border: `1px solid ${t.border}` }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                        <div style={{ flex: 1 }}>
+                          <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: t.textSec }}>Fresh context on retry</p>
+                          <p style={{ margin: '4px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>Start each retry attempt from a clean slate instead of continuing the agent's prior conversation</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedData({ forceFreshContextOnRetry: !d.forceFreshContextOnRetry })}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, flexShrink: 0, color: d.forceFreshContextOnRetry ? t.primary : t.borderEl, display: 'flex', marginTop: 2, transition: 'color .15s' }}
+                        >
+                          {d.forceFreshContextOnRetry ? <ToggleRight size={26} /> : <ToggleLeft size={26} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* HumanApproval config */}
+              {selectedNode.type === 'humanApproval' && (() => {
+                const d = selectedNode.data as HumanApprovalNodeData;
+                return (
+                  <div>
+                    <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Approval Routing</p>
+                    <p style={{ margin: 0, fontSize: 11, color: t.textTert, lineHeight: 1.6, marginBottom: 12 }}>
+                      Connect <span style={{ color: EMERALD, fontWeight: 600 }}>Approve</span> to continue. Connect <span style={{ color: RED, fontWeight: 600 }}>Reject</span> to loop back to a previous step (optional).
+                    </p>
+                    <div style={{ marginTop: 16 }}>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Max Retries</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={d.maxRetries ?? ''}
+                        onChange={e => updateSelectedData({ maxRetries: e.target.value ? parseInt(e.target.value, 10) : null })}
+                        placeholder="∞ unlimited"
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.surfaceHl, color: t.text, fontSize: 12, outline: 'none', boxSizing: 'border-box' }}
+                      />
+                      <p style={{ margin: '6px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>
+                        Limits how many times the Reject branch can loop back. Leave empty for unlimited.
                       </p>
                     </div>
                     <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 10, background: t.surfaceHl, border: `1px solid ${t.border}` }}>
@@ -1257,6 +1391,13 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
           position: saved[nodeId] ?? { x: 0, y: 120 + i * NODE_Y_GAP },
           data: { condition: step.condition ?? '', maxRetries: step.maxRetries ?? null, forceFreshContextOnRetry: step.forceFreshContextOnRetry ?? false } as ConditionNodeData,
         });
+      } else if (step.stepType === 'HumanApproval') {
+        nodes.push({
+          id: nodeId,
+          type: 'humanApproval',
+          position: saved[nodeId] ?? { x: 0, y: 120 + i * NODE_Y_GAP },
+          data: { maxRetries: step.maxRetries ?? null, forceFreshContextOnRetry: step.forceFreshContextOnRetry ?? false } as HumanApprovalNodeData,
+        });
       } else {
         nodes.push({
           id: nodeId,
@@ -1280,7 +1421,7 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
     // Legacy workflows (pre-condition-support) have all trueNextStepId = null.
     // Detect them and fall back to a simple order-based linear chain.
     const isLegacyLinear = wf.steps.every(
-      s => !s.trueNextStepId && !s.falseNextStepId && s.stepType !== 'Condition'
+      s => !s.trueNextStepId && !s.falseNextStepId && s.stepType !== 'Condition' && s.stepType !== 'HumanApproval'
     );
 
     if (isLegacyLinear) {
@@ -1301,7 +1442,7 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
 
     wf.steps.forEach((step, i) => {
       const nodeId = `step-${step.id}`;
-      if (step.stepType === 'Condition') {
+      if (step.stepType === 'Condition' || step.stepType === 'HumanApproval') {
         const trueResolved = step.trueNextStepId && stepIdSet.has(step.trueNextStepId);
         const falseResolved = step.falseNextStepId && stepIdSet.has(step.falseNextStepId);
 
@@ -1320,8 +1461,10 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
         const falseNextStep = falseResolved ? wf.steps.find(s => s.id === step.falseNextStepId) : null;
         const isFalseBackward = falseNextStep ? falseNextStep.order < step.order : false;
 
-        edges.push(makeEdge(`e-${step.id}-true`, nodeId, trueTarget, 'true'));
-        const falseEdge = makeEdge(`e-${step.id}-false`, nodeId, falseTarget, 'false');
+        const trueHandle = step.stepType === 'HumanApproval' ? 'approve' : 'true';
+        const falseHandle = step.stepType === 'HumanApproval' ? 'reject' : 'false';
+        edges.push(makeEdge(`e-${step.id}-true`, nodeId, trueTarget, trueHandle));
+        const falseEdge = makeEdge(`e-${step.id}-false`, nodeId, falseTarget, falseHandle);
         if (isFalseBackward) {
           falseEdge.data = { ...falseEdge.data, isBackward: true };
           falseEdge.style = { stroke: 'rgba(245,158,11,0.45)', strokeWidth: 2 };

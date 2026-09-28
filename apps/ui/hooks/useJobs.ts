@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { JobStatus, JobSummary } from '../types';
 import { getJobs } from '../services/jobService';
 
@@ -7,18 +7,21 @@ export const useJobs = (workspaceId: string, statusFilter?: JobStatus) => {
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
 
   const fetchJobs = useCallback(async () => {
+    const currentRequestId = ++requestId.current;
     try {
       setIsLoading(true);
       const result = await getJobs(workspaceId, statusFilter);
+      if (currentRequestId !== requestId.current) return;
       setItems(result.items);
       setTotal(result.total);
       setError(null);
     } catch {
-      setError('Failed to load jobs');
+      if (currentRequestId === requestId.current) setError('Failed to load jobs');
     } finally {
-      setIsLoading(false);
+      if (currentRequestId === requestId.current) setIsLoading(false);
     }
   }, [workspaceId, statusFilter]);
 

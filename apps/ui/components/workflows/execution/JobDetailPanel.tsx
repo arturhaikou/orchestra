@@ -1,13 +1,12 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
-  X, Play, CheckCircle, XCircle, Wrench, MessageSquare, Zap,
+  X, Play, CheckCircle, CheckCircle2, XCircle, Wrench, MessageSquare, Zap,
   ChevronRight, ChevronDown, GitBranch, Clock,
 } from 'lucide-react';
 import { marked } from 'marked';
-import { JobDetail, JobStep, JobStepType, WorkflowStep } from '../../../types';
+import { JobDetail, JobStep, JobStepType, WorkflowExecutionStatus, WorkflowStep } from '../../../types';
 import { getJobDetail } from '../../../services/jobService';
-import { onJobStepAdded, onJobStatusChanged } from '../../../services/signalRService';
-import { useSignalRReady } from '../../../hooks/useSignalRReady';
+import { onConnectionReady, onJobStepAdded, onJobStatusChanged } from '../../../services/signalRService';
 import { buildExecutionTree } from '../../../utils/executionTree';
 import JobStatusBadge from '../../jobs/JobStatusBadge';
 import SubAgentCallNode from '../../jobs/SubAgentCallNode';
@@ -50,6 +49,28 @@ function getStepLabel(step: JobStep): string {
     case 'ConditionEvaluated':    return 'Condition evaluated';
     default:                      return 'Step';
   }
+}
+
+interface JobStepAddedEvent {
+  jobId: string;
+  stepId: string;
+  stepType: JobStepType | number;
+  sequence: number;
+  timestamp: string;
+  content?: string | null;
+  toolName?: string | null;
+  isJson: boolean;
+  durationMs?: number | null;
+  isError: boolean;
+  parentStepId?: string | null;
+  agentId?: string | null;
+  agentName?: string | null;
+}
+
+function normalizeJobStepType(stepType: JobStepType | number): JobStepType {
+  return typeof stepType === 'number'
+    ? numericStepTypeMap[stepType] ?? 'AgentStarted'
+    : stepType;
 }
 
 function unwrapJson(raw: string): string {
@@ -106,48 +127,105 @@ const StepRow: React.FC<{ step: JobStep }> = ({ step }) => {
 interface JobDetailPanelProps {
   step: WorkflowStep;
   jobId?: string;
+  stepExecutionStatus?: WorkflowExecutionStatus;
   onClose: () => void;
 }
 
-const JobDetailPanel: React.FC<JobDetailPanelProps> = ({ step, jobId, onClose }) => {
+const JobDetailPanel: React.FC<JobDetailPanelProps> = ({
+  step,
+  jobId,
+  stepExecutionStatus,
+  onClose,
+}) => {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const isSignalRReady = useSignalRReady();
+  const fetchRequestId = useRef(0);
+  const loadedJobId = useRef<string | null>(null);
+  const receivedStepIds = useRef(new Set<string>());
+  const initialLoadPending = useRef(false);
+  const refreshAfterInitialLoad = useRef(false);
+  const hasLoadedJob = useRef(false);
 
   const fetchJob = useCallback(async (id: string) => {
+    if (loadedJobId.current !== id) {
+      loadedJobId.current = id;
+      receivedStepIds.current.clear();
+      initialLoadPending.current = true;
+      refreshAfterInitialLoad.current = false;
+      hasLoadedJob.current = false;
+    }
+    const requestId = ++fetchRequestId.current;
     setIsLoading(true);
     try {
       const data = await getJobDetail(id);
-      setJob(data);
-    } catch {
-      // silently fail — panel shows placeholder
+      if (requestId === fetchRequestId.current) {
+        receivedStepIds.current = new Set(data.steps.map(step => step.id));
+        hasLoadedJob.current = true;
+        setJob(data);
+      }
+    } catch (error) {
+      console.error('Failed to refresh job detail:', error);
     } finally {
-      setIsLoading(false);
+      if (requestId === fetchRequestId.current) {
+        setIsLoading(false);
+        if (initialLoadPending.current) {
+          initialLoadPending.current = false;
+          if (refreshAfterInitialLoad.current) {
+            refreshAfterInitialLoad.current = false;
+            void fetchJob(id);
+          }
+        }
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!jobId) { setJob(null); return; }
+    if (!jobId) {
+      fetchRequestId.current += 1;
+      loadedJobId.current = null;
+      receivedStepIds.current.clear();
+      initialLoadPending.current = false;
+      refreshAfterInitialLoad.current = false;
+      hasLoadedJob.current = false;
+      setJob(null);
+      return;
+    }
     fetchJob(jobId);
   }, [jobId, fetchJob]);
 
   useEffect(() => {
-    if (!isSignalRReady || !jobId) return;
+    if (!jobId) return;
 
-    const offStep = onJobStepAdded((data: any) => {
+    const offStep = onJobStepAdded((data: JobStepAddedEvent) => {
       if (data.jobId !== jobId) return;
+      const stepType = normalizeJobStepType(data.stepType);
+      if (initialLoadPending.current) {
+        refreshAfterInitialLoad.current = true;
+        return;
+      }
+      if (!hasLoadedJob.current) {
+        void fetchJob(jobId);
+        return;
+      }
+      if (receivedStepIds.current.has(data.stepId)) return;
+      receivedStepIds.current.add(data.stepId);
+      fetchRequestId.current += 1;
       const newStep: JobStep = {
-        id: data.stepId, stepType: data.stepType as JobStepType,
-        sequence: data.sequence, timestamp: data.timestamp,
-        content: data.content, toolName: data.toolName,
-        isJson: data.isJson, durationMs: data.durationMs,
+        id: data.stepId,
+        stepType,
+        sequence: data.sequence,
+        timestamp: data.timestamp,
+        content: data.content ?? undefined,
+        toolName: data.toolName ?? undefined,
+        isJson: data.isJson,
+        durationMs: data.durationMs ?? undefined,
         isError: data.isError,
         parentStepId: data.parentStepId ?? undefined,
         agentId: data.agentId ?? undefined,
         agentName: data.agentName ?? undefined,
       };
       setJob(prev => {
-        if (!prev) return prev;
+        if (!prev || prev.steps.some(step => step.id === data.stepId)) return prev;
         const steps = [...prev.steps, newStep].sort((a, b) => a.sequence - b.sequence);
         return { ...prev, steps };
       });
@@ -155,13 +233,16 @@ const JobDetailPanel: React.FC<JobDetailPanelProps> = ({ step, jobId, onClose })
 
     const offStatus = onJobStatusChanged((data: any) => {
       if (data.jobId !== jobId) return;
-      setJob(prev => prev ? { ...prev, status: data.newStatus } : prev);
+      void fetchJob(jobId);
     });
+    const offConnectionReady = onConnectionReady(() => void fetchJob(jobId));
 
-    return () => { offStep(); offStatus(); };
-  }, [isSignalRReady, jobId]);
+    return () => { offStep(); offStatus(); offConnectionReady(); };
+  }, [jobId, fetchJob]);
 
   const isCondition = step.stepType === 'Condition';
+  const isHumanApproval = step.stepType === 'HumanApproval';
+  const showInitialLoading = isLoading && !job;
   const duration = job?.startedAt && job?.completedAt
     ? Math.round((new Date(job.completedAt).getTime() - new Date(job.startedAt).getTime()) / 1000)
     : null;
@@ -171,13 +252,16 @@ const JobDetailPanel: React.FC<JobDetailPanelProps> = ({ step, jobId, onClose })
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <GitBranch className="w-4 h-4 text-indigo-400 shrink-0" />
+          {isHumanApproval
+            ? <CheckCircle2 className="w-4 h-4 text-purple-400 shrink-0" />
+            : <GitBranch className="w-4 h-4 text-indigo-400 shrink-0" />}
           <span className="text-sm font-semibold text-text truncate">
-            {isCondition ? 'Condition' : (step.agentName || 'Agent step')}
+            {isCondition ? 'Condition' : isHumanApproval ? 'Human approval' : (step.agentName || 'Agent step')}
           </span>
         </div>
         <div className="flex items-center gap-2 ml-2 shrink-0">
           {job && <JobStatusBadge status={job.status} />}
+          {isHumanApproval && stepExecutionStatus && <JobStatusBadge status={stepExecutionStatus} />}
           <button
             onClick={onClose}
             className="p-1 rounded text-textMuted hover:text-text hover:bg-surfaceHighlight transition-colors"
@@ -211,21 +295,47 @@ const JobDetailPanel: React.FC<JobDetailPanelProps> = ({ step, jobId, onClose })
         )}
 
         {/* Steps timeline */}
-        {isLoading && (
+        {showInitialLoading && (
           <p className="text-sm text-textMuted text-center py-4">Loading…</p>
         )}
 
-        {!isLoading && !jobId && (
+        {isLoading && job && (
+          <p className="text-xs text-textMuted text-center py-1">Refreshing execution…</p>
+        )}
+
+        {!showInitialLoading && isHumanApproval && (
+          <div className={`rounded-lg p-4 text-sm ${
+            stepExecutionStatus === 'WaitingForInput'
+              ? 'bg-yellow-500/10 border border-yellow-500/20 text-yellow-300'
+              : stepExecutionStatus === 'Failed'
+                ? 'bg-red-500/10 border border-red-500/20 text-red-300'
+                : stepExecutionStatus === 'Completed'
+                  ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'
+                  : 'bg-background/50 border border-border text-textMuted'
+          }`}>
+            {stepExecutionStatus === 'WaitingForInput'
+              ? 'Awaiting user approval.'
+              : stepExecutionStatus === 'Completed'
+                ? 'Approval step completed.'
+                : stepExecutionStatus === 'Failed'
+                  ? 'Approval step failed.'
+                  : stepExecutionStatus === 'Cancelled'
+                    ? 'Approval step cancelled.'
+                    : 'Approval has not been requested yet.'}
+          </div>
+        )}
+
+        {!showInitialLoading && !jobId && !isHumanApproval && (
           <p className="text-sm text-textMuted text-center py-4">
             {isCondition ? 'Condition has not been evaluated yet.' : 'Not started yet.'}
           </p>
         )}
 
-        {!isLoading && jobId && job && job.steps.length === 0 && (
+        {!showInitialLoading && jobId && job && job.steps.length === 0 && (
           <p className="text-sm text-textMuted text-center py-4">No steps recorded yet.</p>
         )}
 
-        {!isLoading && job && job.steps.length > 0 && (
+        {!showInitialLoading && job && job.steps.length > 0 && (
           <div className="space-y-1">
             <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-2">Execution Timeline</p>
             {buildExecutionTree(job.steps).map(node => {
@@ -246,14 +356,14 @@ const JobDetailPanel: React.FC<JobDetailPanelProps> = ({ step, jobId, onClose })
           </div>
         )}
 
-        {!isLoading && !isCondition && job?.finalResponse && (
+        {!showInitialLoading && !isCondition && job?.finalResponse && (
           <div className="bg-black/20 rounded-xl p-3">
             <p className="text-xs font-semibold text-textMuted uppercase tracking-wider mb-2">Final Response</p>
             <MarkdownContent content={job.finalResponse} />
           </div>
         )}
 
-        {!isLoading && job?.errorMessage && (
+        {!showInitialLoading && job?.errorMessage && (
           <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3">
             <p className="text-xs font-semibold text-red-400 uppercase tracking-wider mb-2">Error</p>
             <p className="text-red-400 text-sm font-mono">{job.errorMessage}</p>

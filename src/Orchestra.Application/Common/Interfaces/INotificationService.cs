@@ -35,6 +35,9 @@ public interface INotificationService
     Task NotifyWorkflowStepCompletedAsync(WorkflowStepCompletedNotification notification, CancellationToken cancellationToken = default);
     Task NotifyWorkflowExecutionStatusChangedAsync(WorkflowExecutionStatusChangedNotification notification, CancellationToken cancellationToken = default);
     Task NotifyWorkflowTicketSwitchedAsync(WorkflowTicketSwitchedNotification notification, CancellationToken cancellationToken = default);
+    Task NotifyWorkflowApprovalRequestedAsync(WorkflowApprovalRequestedNotification notification, CancellationToken cancellationToken = default);
+    Task NotifyGlobalWorkflowApprovalRequestedAsync(GlobalWorkflowApprovalRequestedNotification notification, CancellationToken cancellationToken = default);
+    Task NotifyWorkflowApprovalDecidedAsync(Guid workspaceId, Guid approvalRequestId, CancellationToken cancellationToken = default);
 
     Task NotifyAIUsageUpdatedAsync(CancellationToken cancellationToken = default);
 }

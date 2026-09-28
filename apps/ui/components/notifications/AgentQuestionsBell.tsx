@@ -62,6 +62,7 @@ const AgentQuestionsBell: React.FC = () => {
               removeQuestion(id);
               if (questions.length <= 1) setIsPanelOpen(false);
             }}
+            onClose={() => setIsPanelOpen(false)}
             position={panelPosition}
           />
         </div>,

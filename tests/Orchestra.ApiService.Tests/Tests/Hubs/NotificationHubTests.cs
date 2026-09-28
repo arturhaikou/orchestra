@@ -1,4 +1,5 @@
 using Orchestra.Infrastructure.Hubs;
+using Orchestra.Infrastructure.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute.ExceptionExtensions;
 
@@ -9,6 +10,7 @@ public class NotificationHubTests
     private readonly IWorkspaceAuthorizationService _mockAuthService;
     private readonly IGroupManager _mockGroupManager;
     private readonly HubCallerContext _mockContext;
+    private readonly INotificationMetrics _mockMetrics;
     private readonly NotificationHub _hub;
 
     private readonly Guid _userId = Guid.NewGuid();
@@ -19,6 +21,7 @@ public class NotificationHubTests
         _mockAuthService = Substitute.For<IWorkspaceAuthorizationService>();
         _mockGroupManager = Substitute.For<IGroupManager>();
         _mockContext = Substitute.For<HubCallerContext>();
+        _mockMetrics = Substitute.For<INotificationMetrics>();
 
         _mockContext.ConnectionId.Returns(ConnectionId);
         _mockContext.ConnectionAborted.Returns(CancellationToken.None);
@@ -29,11 +32,38 @@ public class NotificationHubTests
         });
         _mockContext.User.Returns(new ClaimsPrincipal(claimsIdentity));
 
-        _hub = new NotificationHub(_mockAuthService, NullLogger<NotificationHub>.Instance)
+        _hub = new NotificationHub(
+            _mockAuthService,
+            NullLogger<NotificationHub>.Instance,
+            _mockMetrics)
         {
             Context = _mockContext,
             Groups = _mockGroupManager
         };
+    }
+
+    [Fact]
+    public async Task OnConnectedAsync_RecordsConnectionOpened()
+    {
+        await _hub.OnConnectedAsync();
+
+        _mockMetrics.Received(1).ConnectionOpened();
+    }
+
+    [Fact]
+    public async Task OnDisconnectedAsync_RecordsConnectionClosed()
+    {
+        await _hub.OnDisconnectedAsync(null);
+
+        _mockMetrics.Received(1).ConnectionClosed(false);
+    }
+
+    [Fact]
+    public async Task OnDisconnectedAsync_WithError_RecordsErrorOutcome()
+    {
+        await _hub.OnDisconnectedAsync(new InvalidOperationException("Connection lost"));
+
+        _mockMetrics.Received(1).ConnectionClosed(true);
     }
 
     // ---------------------------------------------------------------
@@ -79,8 +109,26 @@ public class NotificationHubTests
 
         // Assert
         Assert.Equal("Access denied.", exception.Message);
+        _mockMetrics.Received(1).GroupJoinFailed("workspace", "unauthorized");
         await _mockGroupManager.DidNotReceive()
             .AddToGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task JoinWorkspaceGroup_WhenAddingToGroupFails_RecordsFailureAndRethrows()
+    {
+        var workspaceId = Guid.NewGuid();
+        _mockAuthService
+            .EnsureUserIsMemberAsync(_userId, workspaceId, Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        _mockGroupManager
+            .AddToGroupAsync(ConnectionId, $"workspace-{workspaceId}", Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Group manager unavailable"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _hub.JoinWorkspaceGroup(workspaceId));
+
+        _mockMetrics.Received(1).GroupJoinFailed("workspace", "group_operation");
     }
 
     [Fact]

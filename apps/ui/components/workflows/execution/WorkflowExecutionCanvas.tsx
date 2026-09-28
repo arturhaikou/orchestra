@@ -7,17 +7,21 @@ import {
   Controls,
   Handle,
   Position,
+  BaseEdge,
   useReactFlow,
+  useUpdateNodeInternals,
   MarkerType,
   type Node,
   type Edge,
   type NodeProps,
+  type EdgeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { WorkflowDefinition, WorkflowExecution, WorkflowStep } from '../../../types';
-import { buildExecutionGraph, PILL_W, PILL_X_OFF, EMERALD, RED, INDIGO } from '../../../utils/workflowGraphLayout';
+import { buildExecutionGraph, getOrthogonalRoute, PILL_W, PILL_X_OFF, STEP_W, EMERALD, RED, INDIGO, type GraphRect } from '../../../utils/workflowGraphLayout';
 import ExecutionAgentNode, { type NodeExecutionState, type ExecAgentNodeData } from './ExecutionAgentNode';
 import ExecutionConditionNode, { type ExecConditionNodeData } from './ExecutionConditionNode';
+import ExecutionApprovalNode, { type ExecApprovalNodeData } from './ExecutionApprovalNode';
 
 // ── Canvas CSS ────────────────────────────────────────────────────────────────
 
@@ -80,7 +84,49 @@ const NODE_TYPES = {
   endNode:       ExecEndNode,
   execAgent:     ExecutionAgentNode,
   execCondition: ExecutionConditionNode,
+  execApproval:  ExecutionApprovalNode,
 };
+
+const ExecutionEdge: React.FC<EdgeProps> = ({
+  source,
+  target,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  markerEnd,
+  style,
+}) => {
+  const { getNodes } = useReactFlow();
+  const nodes = getNodes();
+  const obstacles: GraphRect[] = nodes
+    .filter(node => node.id !== source && node.id !== target)
+    .map(node => {
+      const width = node.measured?.width ?? (node.type === 'execCondition' || node.type === 'execApproval' ? 210 : node.type === 'startNode' || node.type === 'endNode' ? PILL_W : STEP_W);
+      const height = node.measured?.height ?? (node.type === 'execCondition' || node.type === 'execApproval' ? 80 : node.type === 'startNode' || node.type === 'endNode' ? 38 : 72);
+      return {
+        left: node.position.x,
+        top: node.position.y,
+        right: node.position.x + width,
+        bottom: node.position.y + height,
+      };
+    });
+  const edgePath = getOrthogonalRoute(
+    { x: sourceX, y: sourceY },
+    { x: targetX, y: targetY },
+    { obstacles, radius: 10 },
+  );
+
+  return (
+    <BaseEdge
+      path={edgePath}
+      markerEnd={markerEnd}
+      style={style}
+    />
+  );
+};
+
+const EDGE_TYPES = { execEdge: ExecutionEdge };
 
 // ── Execution state computation ───────────────────────────────────────────────
 
@@ -95,12 +141,22 @@ function computeStepStates(steps: WorkflowStep[], execution: WorkflowExecution):
     if (!step) continue;
 
     let state: NodeExecutionState;
-    switch (se.status) {
-      case 'Running':          state = 'running';   break;
-      case 'Completed':        state = 'completed'; break;
-      case 'Failed':           state = 'failed';    break;
-      case 'Cancelled':        state = 'cancelled'; break;
-      default:                 state = 'pending';
+    if (
+      execution.status === 'Cancelled' &&
+      se.status !== 'Completed' &&
+      se.status !== 'Failed' &&
+      se.status !== 'Cancelled'
+    ) {
+      state = 'cancelled';
+    } else {
+      switch (se.status) {
+        case 'WaitingForInput': state = 'waiting';    break;
+        case 'Running':          state = 'running';   break;
+        case 'Completed':        state = 'completed'; break;
+        case 'Failed':           state = 'failed';    break;
+        case 'Cancelled':        state = 'cancelled'; break;
+        default:                 state = 'pending';
+      }
     }
 
     const conditionResult = se.output === 'true' ? true
@@ -153,7 +209,7 @@ function computeSkippedSteps(steps: WorkflowStep[], stateMap: StepStateMap): Set
   return skipped;
 }
 
-function applyExecutionState(
+export function applyExecutionState(
   nodes: Node[],
   edges: Edge[],
   steps: WorkflowStep[],
@@ -167,7 +223,8 @@ function applyExecutionState(
     const stepId = node.id.slice(5);
     const info   = stateMap.get(stepId);
     const isSkipped = skipped.has(stepId);
-    const state: NodeExecutionState = isSkipped ? 'skipped' : (info?.state ?? 'pending');
+    const state: NodeExecutionState = info?.state ??
+      (execution.status === 'Cancelled' ? 'cancelled' : isSkipped ? 'skipped' : 'pending');
 
     if (node.type === 'execAgent') {
       return {
@@ -180,6 +237,12 @@ function applyExecutionState(
       return {
         ...node,
         data: { ...node.data, state, conditionResult: info?.conditionResult } as ExecConditionNodeData,
+      };
+    }
+    if (node.type === 'execApproval') {
+      return {
+        ...node,
+        data: { ...node.data, state } as ExecApprovalNodeData,
       };
     }
     return node;
@@ -197,7 +260,7 @@ function applyExecutionState(
         if (data?.conditionHandle) {
           const taken = info.conditionResult === true ? 'true' : 'false';
           if (data.conditionHandle === taken) takenEdges.add(e.id);
-        } else {
+        } else if (!(e.data as { approvalHandle?: 'approve' | 'reject' } | undefined)?.approvalHandle) {
           takenEdges.add(e.id);
         }
       }
@@ -238,10 +301,10 @@ function applyExecutionState(
         label: undefined,
         markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: 'rgba(156,163,175,0.4)' },
         style: {
-          stroke: 'rgba(156,163,175,0.4)',
+          stroke: 'rgba(156,163,175,0.55)',
           strokeWidth: 1.5,
           strokeDasharray: isSkippedEdge ? '4 3' : undefined,
-          opacity: isSkippedEdge ? 0.4 : 0.5,
+          opacity: isSkippedEdge ? 0.65 : 0.5,
         },
         animated: false,
       };
@@ -251,7 +314,7 @@ function applyExecutionState(
   return { nodes: updatedNodes, edges: updatedEdges };
 }
 
-// ── FitView on mount ──────────────────────────────────────────────────────────
+// ── Viewport fitting ──────────────────────────────────────────────────────────
 
 const AutoFitView: React.FC = () => {
   const { fitView } = useReactFlow();
@@ -267,8 +330,13 @@ interface WorkflowExecutionCanvasProps {
   onNodeClick?: (stepId: string, step: WorkflowStep, jobId?: string) => void;
 }
 
-const CanvasInner: React.FC<WorkflowExecutionCanvasProps> = ({ definition, execution, onNodeClick }) => {
+const CanvasInner: React.FC<WorkflowExecutionCanvasProps> = ({
+  definition,
+  execution,
+  onNodeClick,
+}) => {
   useEffect(() => { injectCss(); }, []);
+  const updateNodeInternals = useUpdateNodeInternals();
 
   const { nodes: baseNodes, edges: baseEdges } = useMemo(
     () => buildExecutionGraph(definition.steps),
@@ -280,33 +348,43 @@ const CanvasInner: React.FC<WorkflowExecutionCanvasProps> = ({ definition, execu
     [baseNodes, baseEdges, definition.steps, execution],
   );
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      nodes.forEach(node => updateNodeInternals(node.id));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [nodes, updateNodeInternals]);
+
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={NODE_TYPES}
-      nodesDraggable={false}
-      nodesConnectable={false}
-      elementsSelectable={true}
-      zoomOnDoubleClick={false}
-      deleteKeyCode={null}
-      onNodeClick={(_, node) => {
-        if (!node.id.startsWith('step-')) return;
-        const stepId = node.id.slice(5);
-        const step = definition.steps.find(s => s.id === stepId);
-        if (!step) return;
-        const jobId = (node.data as { jobId?: string }).jobId;
-        onNodeClick?.(stepId, step, jobId);
-      }}
-      fitView
-      fitViewOptions={{ padding: 0.2 }}
-      proOptions={{ hideAttribution: true }}
-      style={{ background: 'rgb(var(--background))' }}
-    >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgba(var(--border), 0.4)" />
-      <Controls showInteractive={false} />
-      <AutoFitView />
-    </ReactFlow>
+    <div className="w-full h-full min-w-0 min-h-0">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable={true}
+        zoomOnDoubleClick={false}
+        deleteKeyCode={null}
+        onNodeClick={(_, node) => {
+          if (!node.id.startsWith('step-')) return;
+          const stepId = node.id.slice(5);
+          const step = definition.steps.find(s => s.id === stepId);
+          if (!step) return;
+          const jobId = (node.data as { jobId?: string }).jobId;
+          onNodeClick?.(stepId, step, jobId);
+        }}
+        fitView
+        fitViewOptions={{ padding: 0.2 }}
+        proOptions={{ hideAttribution: true }}
+        style={{ background: 'rgb(var(--background))' }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgba(var(--border), 0.4)" />
+        <Controls showInteractive={false} />
+        <AutoFitView />
+      </ReactFlow>
+    </div>
   );
 };
 
@@ -316,4 +394,4 @@ const WorkflowExecutionCanvas: React.FC<WorkflowExecutionCanvasProps> = (props) 
   </ReactFlowProvider>
 );
 
-export default WorkflowExecutionCanvas;
+export default React.memo(WorkflowExecutionCanvas);

@@ -58,7 +58,8 @@ public static class Extensions
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
-                    .AddMeter("orchestra.ai.metrics");
+                    .AddMeter("orchestra.ai.metrics")
+                    .AddMeter("orchestra.notification.metrics");
             })
             .WithTracing(tracing =>
             {

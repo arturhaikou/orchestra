@@ -40,6 +40,7 @@ vi.mock('../../services/signalRService', () => ({
   onModelPullFailed: vi.fn(),
   onAgentExecutionCompleted: vi.fn(),
   offAgentExecutionCompleted: vi.fn(),
+  onConnectionReady: vi.fn(() => vi.fn()),
   onConnectionStatusChange: vi.fn(),
   getConnectionStatus: vi.fn().mockReturnValue('connected'),
 }));

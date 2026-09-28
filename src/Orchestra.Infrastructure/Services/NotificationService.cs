@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -18,15 +19,18 @@ public class NotificationService : INotificationService
     private readonly IHubContext<NotificationHub> _hubContext;
     private readonly AppDbContext _db;
     private readonly ILogger<NotificationService> _logger;
+    private readonly INotificationMetrics _notificationMetrics;
 
     public NotificationService(
         IHubContext<NotificationHub> hubContext,
         AppDbContext db,
-        ILogger<NotificationService> logger)
+        ILogger<NotificationService> logger,
+        INotificationMetrics notificationMetrics)
     {
         _hubContext = hubContext;
         _db = db;
         _logger = logger;
+        _notificationMetrics = notificationMetrics;
     }
 
     public async Task NotifyAgentExecutionCompletedAsync(
@@ -37,6 +41,7 @@ public class NotificationService : INotificationService
 
         var payload = new
         {
+            workspaceId = notification.WorkspaceId,
             agentId = notification.AgentId,
             agentName = notification.AgentName,
             ticketId = notification.TicketId,
@@ -48,8 +53,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("AgentExecutionCompleted", payload, cancellationToken);
+            await SendNotificationAsync(
+                "AgentExecutionCompleted",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("AgentExecutionCompleted", payload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched AgentExecutionCompleted notification. WorkspaceId={WorkspaceId} AgentId={AgentId} TicketId={TicketId} Status={Status}",
@@ -87,8 +94,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("TicketStatusChanged", payload, cancellationToken);
+            await SendNotificationAsync(
+                "TicketStatusChanged",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("TicketStatusChanged", payload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched TicketStatusChanged notification. WorkspaceId={WorkspaceId} TicketId={TicketId} NewStatus={NewStatus}",
@@ -124,8 +133,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("JobCreated", payload, cancellationToken);
+            await SendNotificationAsync(
+                "JobCreated",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("JobCreated", payload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched JobCreated notification. WorkspaceId={WorkspaceId} JobId={JobId} AgentId={AgentId}",
@@ -159,8 +170,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("JobStatusChanged", payload, cancellationToken);
+            await SendNotificationAsync(
+                "JobStatusChanged",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("JobStatusChanged", payload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched JobStatusChanged notification. WorkspaceId={WorkspaceId} JobId={JobId} NewStatus={NewStatus}",
@@ -205,8 +218,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("JobStepAdded", payload, cancellationToken);
+            await SendNotificationAsync(
+                "JobStepAdded",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("JobStepAdded", payload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched JobStepAdded notification. WorkspaceId={WorkspaceId} JobId={JobId} StepType={StepType}",
@@ -240,8 +255,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("AgentQuestionAsked", payload, cancellationToken);
+            await SendNotificationAsync(
+                "AgentQuestionAsked",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("AgentQuestionAsked", payload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched AgentQuestionAsked notification. WorkspaceId={WorkspaceId} QuestionId={QuestionId}",
@@ -273,12 +290,16 @@ public class NotificationService : INotificationService
                 return;
 
             var userGroupName = $"user-{workspace.OwnerId}";
-            await _hubContext.Clients.Group(userGroupName)
-                .SendAsync("GlobalAgentQuestionResolved", new { questionId }, cancellationToken);
+            await SendNotificationAsync(
+                "GlobalAgentQuestionResolved",
+                () => _hubContext.Clients.Group(userGroupName)
+                    .SendAsync("GlobalAgentQuestionResolved", new { questionId }, cancellationToken));
 
             var workspaceGroupName = $"workspace-{workspaceId}";
-            await _hubContext.Clients.Group(workspaceGroupName)
-                .SendAsync("AgentQuestionResolved", new { workspaceId, questionId }, cancellationToken);
+            await SendNotificationAsync(
+                "AgentQuestionResolved",
+                () => _hubContext.Clients.Group(workspaceGroupName)
+                    .SendAsync("AgentQuestionResolved", new { workspaceId, questionId }, cancellationToken));
         }
         catch (Exception ex)
         {
@@ -343,8 +364,10 @@ public class NotificationService : INotificationService
             };
 
             var userGroupName = $"user-{workspace.OwnerId}";
-            await _hubContext.Clients.Group(userGroupName)
-                .SendAsync("GlobalAgentQuestionAsked", globalPayload, cancellationToken);
+            await SendNotificationAsync(
+                "GlobalAgentQuestionAsked",
+                () => _hubContext.Clients.Group(userGroupName)
+                    .SendAsync("GlobalAgentQuestionAsked", globalPayload, cancellationToken));
 
             _logger.LogDebug(
                 "Dispatched GlobalAgentQuestionAsked notification. WorkspaceId={WorkspaceId} QuestionId={QuestionId} OwnerId={OwnerId}",
@@ -374,22 +397,29 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("WorkflowStepStarted", payload, cancellationToken);
+            await SendNotificationAsync(
+                "WorkflowStepStarted",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowStepStarted", payload, cancellationToken));
 
             _logger.LogDebug(
-                "Dispatched WorkflowStepStarted. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} StepIndex={StepIndex}",
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} TicketId={TicketId} StepIndex={StepIndex}",
+                "WorkflowStepStarted",
                 notification.WorkspaceId,
                 notification.WorkflowExecutionId,
+                notification.TicketId,
                 notification.StepIndex);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(
                 ex,
-                "Failed to dispatch WorkflowStepStarted. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId}",
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} TicketId={TicketId} StepIndex={StepIndex}",
+                "WorkflowStepStarted",
                 notification.WorkspaceId,
-                notification.WorkflowExecutionId);
+                notification.WorkflowExecutionId,
+                notification.TicketId,
+                notification.StepIndex);
         }
     }
 
@@ -409,13 +439,17 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("WorkflowStepCompleted", payload, cancellationToken);
+            await SendNotificationAsync(
+                "WorkflowStepCompleted",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowStepCompleted", payload, cancellationToken));
 
             _logger.LogDebug(
-                "Dispatched WorkflowStepCompleted. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} StepIndex={StepIndex} Status={Status}",
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} TicketId={TicketId} StepIndex={StepIndex} Status={Status}",
+                "WorkflowStepCompleted",
                 notification.WorkspaceId,
                 notification.WorkflowExecutionId,
+                notification.TicketId,
                 notification.StepIndex,
                 notification.Status);
         }
@@ -423,9 +457,12 @@ public class NotificationService : INotificationService
         {
             _logger.LogWarning(
                 ex,
-                "Failed to dispatch WorkflowStepCompleted. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId}",
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} TicketId={TicketId} StepIndex={StepIndex}",
+                "WorkflowStepCompleted",
                 notification.WorkspaceId,
-                notification.WorkflowExecutionId);
+                notification.WorkflowExecutionId,
+                notification.TicketId,
+                notification.StepIndex);
         }
     }
 
@@ -444,22 +481,28 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("WorkflowExecutionStatusChanged", payload, cancellationToken);
+            await SendNotificationAsync(
+                "WorkflowExecutionStatusChanged",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowExecutionStatusChanged", payload, cancellationToken));
 
             _logger.LogDebug(
-                "Dispatched WorkflowExecutionStatusChanged. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} Status={Status}",
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} TicketId={TicketId} Status={Status}",
+                "WorkflowExecutionStatusChanged",
                 notification.WorkspaceId,
                 notification.WorkflowExecutionId,
+                notification.TicketId,
                 notification.Status);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(
                 ex,
-                "Failed to dispatch WorkflowExecutionStatusChanged. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId}",
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} TicketId={TicketId}",
+                "WorkflowExecutionStatusChanged",
                 notification.WorkspaceId,
-                notification.WorkflowExecutionId);
+                notification.WorkflowExecutionId,
+                notification.TicketId);
         }
     }
 
@@ -479,11 +522,14 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("WorkflowStepJobAssigned", payload, cancellationToken);
+            await SendNotificationAsync(
+                "WorkflowStepJobAssigned",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowStepJobAssigned", payload, cancellationToken));
 
             _logger.LogDebug(
-                "Dispatched WorkflowStepJobAssigned. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} StepIndex={StepIndex} JobId={JobId}",
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} StepIndex={StepIndex} JobId={JobId}",
+                "WorkflowStepJobAssigned",
                 notification.WorkspaceId,
                 notification.WorkflowExecutionId,
                 notification.StepIndex,
@@ -493,9 +539,11 @@ public class NotificationService : INotificationService
         {
             _logger.LogWarning(
                 ex,
-                "Failed to dispatch WorkflowStepJobAssigned. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId}",
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} JobId={JobId}",
+                "WorkflowStepJobAssigned",
                 notification.WorkspaceId,
-                notification.WorkflowExecutionId);
+                notification.WorkflowExecutionId,
+                notification.JobId);
         }
     }
 
@@ -516,22 +564,185 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _hubContext.Clients.Group(groupName)
-                .SendAsync("WorkflowTicketSwitched", payload, cancellationToken);
+            await SendNotificationAsync(
+                "WorkflowTicketSwitched",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowTicketSwitched", payload, cancellationToken));
 
             _logger.LogDebug(
-                "Dispatched WorkflowTicketSwitched. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} ExternalKey={ExternalKey}",
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} WorkflowId={WorkflowId} PreviousTicketId={PreviousTicketId} NewTicketId={NewTicketId}",
+                "WorkflowTicketSwitched",
                 notification.WorkspaceId,
                 notification.WorkflowExecutionId,
-                notification.ExternalTicketKey);
+                notification.WorkflowId,
+                notification.PreviousTicketId,
+                notification.NewTicketId);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(
                 ex,
-                "Failed to dispatch WorkflowTicketSwitched. WorkspaceId={WorkspaceId} ExecutionId={ExecutionId}",
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} WorkflowId={WorkflowId} PreviousTicketId={PreviousTicketId} NewTicketId={NewTicketId}",
+                "WorkflowTicketSwitched",
                 notification.WorkspaceId,
-                notification.WorkflowExecutionId);
+                notification.WorkflowExecutionId,
+                notification.WorkflowId,
+                notification.PreviousTicketId,
+                notification.NewTicketId);
+        }
+    }
+
+    public async Task NotifyWorkflowApprovalRequestedAsync(
+        WorkflowApprovalRequestedNotification notification,
+        CancellationToken cancellationToken = default)
+    {
+        var groupName = $"workspace-{notification.WorkspaceId}";
+
+        var payload = new
+        {
+            workflowExecutionId = notification.WorkflowExecutionId,
+            ticketId = notification.TicketId,
+            stepIndex = notification.StepIndex,
+            approvalRequestId = notification.ApprovalRequestId
+        };
+
+        try
+        {
+            await SendNotificationAsync(
+                "WorkflowApprovalRequested",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowApprovalRequested", payload, cancellationToken));
+
+            _logger.LogDebug(
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} ApprovalId={ApprovalId}",
+                "WorkflowApprovalRequested",
+                notification.WorkspaceId,
+                notification.WorkflowExecutionId,
+                notification.ApprovalRequestId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} ApprovalId={ApprovalId}",
+                "WorkflowApprovalRequested",
+                notification.WorkspaceId,
+                notification.WorkflowExecutionId,
+                notification.ApprovalRequestId);
+        }
+    }
+
+    public async Task NotifyGlobalWorkflowApprovalRequestedAsync(
+        GlobalWorkflowApprovalRequestedNotification notification,
+        CancellationToken cancellationToken = default)
+    {
+        var workspace = await _db.Workspaces
+            .AsNoTracking()
+            .FirstOrDefaultAsync(w => w.Id == notification.WorkspaceId, cancellationToken);
+
+        if (workspace is null)
+        {
+            _logger.LogWarning("Workspace {WorkspaceId} not found for approval notification", notification.WorkspaceId);
+            return;
+        }
+
+        var userGroupName = $"user-{workspace.OwnerId}";
+
+        var globalPayload = new
+        {
+            workspaceId = notification.WorkspaceId,
+            workspaceName = workspace.Name,
+            executionId = notification.WorkflowExecutionId,
+            ticketId = notification.TicketId,
+            ticketTitle = notification.TicketTitle,
+            previousStepName = notification.PreviousStepName,
+            previousStepOutput = notification.PreviousStepOutput,
+            approvalRequestId = notification.ApprovalRequestId,
+            createdAt = DateTime.UtcNow
+        };
+
+        try
+        {
+            await SendNotificationAsync(
+                "GlobalWorkflowApprovalRequested",
+                () => _hubContext.Clients.Group(userGroupName)
+                    .SendAsync("GlobalWorkflowApprovalRequested", globalPayload, cancellationToken));
+
+            _logger.LogDebug(
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} ApprovalId={ApprovalId}",
+                "GlobalWorkflowApprovalRequested",
+                notification.WorkspaceId, notification.WorkflowExecutionId, notification.ApprovalRequestId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ExecutionId={ExecutionId} ApprovalId={ApprovalId}",
+                "GlobalWorkflowApprovalRequested",
+                notification.WorkspaceId, notification.WorkflowExecutionId, notification.ApprovalRequestId);
+        }
+    }
+
+    public async Task NotifyWorkflowApprovalDecidedAsync(
+        Guid workspaceId,
+        Guid approvalRequestId,
+        CancellationToken cancellationToken = default)
+    {
+        var groupName = $"workspace-{workspaceId}";
+
+        var payload = new
+        {
+            approvalRequestId = approvalRequestId
+        };
+
+        try
+        {
+            await SendNotificationAsync(
+                "WorkflowApprovalDecided",
+                () => _hubContext.Clients.Group(groupName)
+                    .SendAsync("WorkflowApprovalDecided", payload, cancellationToken));
+
+            _logger.LogDebug(
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ApprovalId={ApprovalId}",
+                "WorkflowApprovalDecided", workspaceId, approvalRequestId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ApprovalId={ApprovalId}",
+                "WorkflowApprovalDecided", workspaceId, approvalRequestId);
+        }
+
+        try
+        {
+            var workspace = await _db.Workspaces
+                .AsNoTracking()
+                .FirstOrDefaultAsync(w => w.Id == workspaceId, cancellationToken);
+            if (workspace is null)
+            {
+                _logger.LogWarning(
+                    "Workspace {WorkspaceId} not found for global approval decision notification",
+                    workspaceId);
+                return;
+            }
+
+            await SendNotificationAsync(
+                "GlobalWorkflowApprovalDecided",
+                () => _hubContext.Clients.Group($"user-{workspace.OwnerId}")
+                    .SendAsync("GlobalWorkflowApprovalDecided", payload, cancellationToken));
+
+            _logger.LogDebug(
+                "Dispatched workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ApprovalId={ApprovalId}",
+                "GlobalWorkflowApprovalDecided",
+                workspaceId, approvalRequestId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to dispatch workflow notification. EventName={EventName} WorkspaceId={WorkspaceId} ApprovalId={ApprovalId}",
+                "GlobalWorkflowApprovalDecided", workspaceId, approvalRequestId);
         }
     }
 
@@ -539,11 +750,32 @@ public class NotificationService : INotificationService
     {
         try
         {
-            await _hubContext.Clients.All.SendAsync("AIUsageUpdated", cancellationToken);
+            await SendNotificationAsync(
+                "AIUsageUpdated",
+                () => _hubContext.Clients.All.SendAsync("AIUsageUpdated", cancellationToken));
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to dispatch AIUsageUpdated notification");
+        }
+    }
+
+    private async Task SendNotificationAsync(string eventName, Func<Task> send)
+    {
+        _notificationMetrics.NotificationSendAttempted(eventName);
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            await send();
+        }
+        catch
+        {
+            _notificationMetrics.NotificationSendFailed(eventName);
+            throw;
+        }
+        finally
+        {
+            _notificationMetrics.NotificationSendCompleted(eventName, stopwatch.Elapsed.TotalMilliseconds);
         }
     }
 }

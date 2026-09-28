@@ -3,7 +3,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { GitBranch, CheckCircle2, XCircle, Loader2, Clock } from 'lucide-react';
 import { WorkflowStep } from '../../../types';
 import { AMBER, EMERALD, RED, INDIGO } from '../../../utils/workflowGraphLayout';
-import { type NodeExecutionState } from './ExecutionAgentNode';
+import { SKIPPED_NODE_OPACITY, type NodeExecutionState } from './ExecutionAgentNode';
 
 export interface ExecConditionNodeData {
   step: WorkflowStep;
@@ -14,16 +14,18 @@ export interface ExecConditionNodeData {
 
 const STATE_BORDER: Record<NodeExecutionState, string> = {
   pending:   'rgba(245,158,11,0.3)',
+  waiting:   '#f59e0b',
   running:   AMBER,
   completed: EMERALD,
   failed:    RED,
   cancelled: 'rgba(156,163,175,0.4)',
-  skipped:   'rgba(156,163,175,0.3)',
+  skipped:   'rgba(156,163,175,0.5)',
 };
 
 function StatusIcon({ state }: { state: NodeExecutionState }) {
   switch (state) {
     case 'running':   return <Loader2    size={12} color={AMBER}   className="animate-spin shrink-0" />;
+    case 'waiting':   return <Clock      size={12} color={AMBER}   className="shrink-0" />;
     case 'completed': return <CheckCircle2 size={12} color={EMERALD} className="shrink-0" />;
     case 'failed':    return <XCircle   size={12} color={RED}     className="shrink-0" />;
     case 'cancelled': return <XCircle   size={12} color="rgba(156,163,175,0.7)" className="shrink-0" />;
@@ -63,7 +65,7 @@ const ExecutionConditionNode: React.FC<NodeProps> = ({ data }) => {
         : state === 'completed' ? `0 0 0 2px rgba(16,185,129,0.12)` : '0 2px 8px rgba(0,0,0,0.08)',
       overflow: 'visible',
       position: 'relative',
-      opacity: state === 'skipped' ? 0.3 : 1,
+      opacity: state === 'skipped' ? SKIPPED_NODE_OPACITY : 1,
       transition: 'border-color .15s, box-shadow .15s, opacity .15s',
     }}>
       <div style={{

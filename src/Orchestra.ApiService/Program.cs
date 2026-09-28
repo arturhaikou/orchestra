@@ -4,11 +4,13 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Orchestra.Infrastructure.Hubs;
 using Orchestra.Infrastructure.Agents;
+using Orchestra.Infrastructure.Workflows;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using Orchestra.Application.Common;
 using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
 using StackExchange.Redis;
+using Orchestra.ApiService.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -53,7 +55,6 @@ builder.Services.AddControllers()
     });
 builder.Services.AddExceptionHandler<Orchestra.ApiService.Middleware.NotImplementedExceptionHandler>();
 builder.Services.AddProblemDetails();
-builder.AddInfrastructureServices();
 
 // Configure JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -113,6 +114,11 @@ builder.Services.AddSignalR()
         options.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+builder.AddInfrastructureServices();
+builder.Services.AddHealthChecks()
+    .AddCheck<NotificationSignalRHealthCheck>("notification-signalr", tags: ["ready"]);
+builder.Services.AddHostedService<WorkflowApprovalDecisionWorker>();
 
 // Configure CORS for Aspire UI integration
 builder.Services.AddCors(options =>

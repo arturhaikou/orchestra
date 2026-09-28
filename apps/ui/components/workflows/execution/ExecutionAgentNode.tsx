@@ -4,7 +4,8 @@ import { Bot, CheckCircle2, XCircle, Loader2, Clock } from 'lucide-react';
 import { WorkflowStep } from '../../../types';
 import { INDIGO, EMERALD, RED } from '../../../utils/workflowGraphLayout';
 
-export type NodeExecutionState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'skipped';
+export type NodeExecutionState = 'pending' | 'waiting' | 'running' | 'completed' | 'failed' | 'cancelled' | 'skipped';
+export const SKIPPED_NODE_OPACITY = 0.65;
 
 export interface ExecAgentNodeData {
   step: WorkflowStep;
@@ -16,15 +17,17 @@ export interface ExecAgentNodeData {
 
 const STATE_STYLES: Record<NodeExecutionState, React.CSSProperties> = {
   pending:   { border: `1.5px solid rgba(156,163,175,0.4)`,  boxShadow: '0 2px 8px rgba(0,0,0,0.08)', opacity: 0.75 },
+  waiting:   { border: `1.5px solid #f59e0b`,                boxShadow: '0 0 0 3px rgba(245,158,11,0.16), 0 4px 16px rgba(0,0,0,0.12)' },
   running:   { border: `1.5px solid ${INDIGO}`,              boxShadow: `0 0 0 3px rgba(99,102,241,0.2), 0 4px 16px rgba(0,0,0,0.12)` },
   completed: { border: `1.5px solid ${EMERALD}`,             boxShadow: `0 0 0 2px rgba(16,185,129,0.15), 0 4px 16px rgba(0,0,0,0.12)` },
   failed:    { border: `1.5px solid ${RED}`,                 boxShadow: `0 0 0 2px rgba(239,68,68,0.15), 0 4px 16px rgba(0,0,0,0.12)` },
   cancelled: { border: '1.5px solid rgba(156,163,175,0.4)',  boxShadow: '0 2px 8px rgba(0,0,0,0.08)', opacity: 0.6 },
-  skipped:   { border: '1.5px dashed rgba(156,163,175,0.3)', boxShadow: 'none', opacity: 0.3 },
+  skipped:   { border: '1.5px dashed rgba(156,163,175,0.5)', boxShadow: 'none', opacity: SKIPPED_NODE_OPACITY },
 };
 
 const ACCENT_COLOR: Record<NodeExecutionState, string> = {
   pending:   'rgba(156,163,175,0.5)',
+  waiting:   '#f59e0b',
   running:   INDIGO,
   completed: EMERALD,
   failed:    RED,
@@ -35,6 +38,7 @@ const ACCENT_COLOR: Record<NodeExecutionState, string> = {
 function StatusIcon({ state }: { state: NodeExecutionState }) {
   switch (state) {
     case 'running':   return <Loader2 size={13} color={INDIGO}  className="animate-spin shrink-0" />;
+    case 'waiting':   return <Clock size={13} color="#f59e0b" className="shrink-0" />;
     case 'completed': return <CheckCircle2 size={13} color={EMERALD} className="shrink-0" />;
     case 'failed':    return <XCircle size={13} color={RED}     className="shrink-0" />;
     case 'cancelled': return <XCircle size={13} color="rgba(156,163,175,0.7)" className="shrink-0" />;
@@ -103,7 +107,7 @@ const ExecutionAgentNode: React.FC<NodeProps> = ({ data }) => {
               color: state === 'skipped' ? t.textTert : t.text,
               lineHeight: 1.3,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              textDecoration: state === 'skipped' ? 'line-through' : 'none',
+              textDecoration: 'none',
             }}>
               {step.agentName || 'Agent'}
             </p>

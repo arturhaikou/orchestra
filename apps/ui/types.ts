@@ -268,7 +268,7 @@ export interface WorkflowStep {
   instructionOverride?: string | null;
   passPreviousOutput: boolean;
   systemTools: string[];
-  stepType?: 'Agent' | 'Condition';
+  stepType?: 'Agent' | 'Condition' | 'HumanApproval';
   condition?: string | null;
   trueNextStepId?: string | null;
   falseNextStepId?: string | null;

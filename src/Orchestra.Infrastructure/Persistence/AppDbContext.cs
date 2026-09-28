@@ -72,6 +72,8 @@ namespace Orchestra.Infrastructure.Persistence
 
         public DbSet<WorkflowStepSystemTool> WorkflowStepSystemTools => Set<WorkflowStepSystemTool>();
 
+        public DbSet<WorkflowApprovalRequest> WorkflowApprovalRequests => Set<WorkflowApprovalRequest>();
+
         public DbSet<AIUsageRecord> AIUsageRecords => Set<AIUsageRecord>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -112,6 +114,7 @@ namespace Orchestra.Infrastructure.Persistence
             modelBuilder.ApplyConfiguration(new Configurations.WorkflowExecutionConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.WorkflowStepExecutionConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.WorkflowStepSystemToolConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.WorkflowApprovalRequestConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.AIUsageRecordConfiguration());
         }
     }

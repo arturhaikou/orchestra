@@ -62,9 +62,8 @@ public static class Extensions
             .SetApplicationName("Orchestra")
             .PersistKeysToDbContext<AppDbContext>();
 
-        // Register a no-op hub context only if SignalR infrastructure isn't present.
-        // The API will call AddSignalR() which registers the real hub context.
-        // The Worker doesn't call AddSignalR(), so it gets the no-op version.
+        // Hosts that register SignalR before infrastructure keep the real hub context.
+        // Hosts without SignalR receive a no-op context.
         var hasSignalRServices = builder.Services.Any(sd =>
             sd.ServiceType.Name.Contains("SignalR") ||
             sd.ServiceType.Name.Contains("HubContext") ||
@@ -244,14 +243,17 @@ public static class Extensions
         builder.Services.AddScoped<ITicketImageExtractor, TicketImageExtractor>();
         builder.Services.AddScoped<JiraImageFetcher>();
         builder.Services.AddScoped<ITicketAgentExecutionDataAccess, TicketAgentExecutionDataAccess>();
+        builder.Services.AddSingleton<INotificationMetrics, NotificationMetrics>();
         builder.Services.AddScoped<INotificationService, NotificationService>();
 
         // Workflow Services
         builder.Services.AddScoped<IWorkflowDefinitionRepository, WorkflowDefinitionRepository>();
         builder.Services.AddScoped<IWorkflowExecutionRepository, WorkflowExecutionRepository>();
+        builder.Services.AddScoped<IWorkflowApprovalRequestRepository, WorkflowApprovalRequestRepository>();
         builder.Services.AddScoped<IWorkflowDefinitionService, WorkflowDefinitionService>();
         builder.Services.AddScoped<IWorkflowExecutionService, WorkflowExecutionService>();
         builder.Services.AddScoped<IWorkflowExecutionEngine, WorkflowExecutionEngine>();
+        builder.Services.AddSingleton<WorkflowApprovalDecisionQueue>();
         builder.Services.AddScoped<IWorkflowSystemToolRegistry, WorkflowSystemToolRegistry>();
         builder.Services.AddSingleton<Orchestra.Application.Workflows.StarterTemplates.IWorkflowStarterTemplateRegistry, Orchestra.Application.Workflows.StarterTemplates.WorkflowStarterTemplateRegistry>();
 

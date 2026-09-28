@@ -43,6 +43,7 @@ vi.mock('../../services/signalRService', () => ({
   onTicketStatusChanged: vi.fn(),
   offTicketStatusChanged: vi.fn(),
   onReconnected: vi.fn(),
+  onConnectionReady: vi.fn(() => vi.fn()),
   offReconnected: vi.fn(),
   onConnectionStatusChange: vi.fn(),
   getConnectionStatus: vi.fn().mockReturnValue('connected'),

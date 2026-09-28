@@ -2,23 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { JobStatus, JobStep, JobStepType, JobSummary } from '../../types';
 import { useJobs } from '../../hooks/useJobs';
-import { useSignalRReady } from '../../hooks/useSignalRReady';
 import JobCard from '../jobs/JobCard';
 import WorkflowJobCard from '../jobs/WorkflowJobCard';
 import JobStatusFilter from '../jobs/JobStatusFilter';
 import { Activity } from 'lucide-react';
-import { onJobCreated, onJobStatusChanged, onJobStepAdded, onReconnected } from '../../services/signalRService';
+import { onConnectionReady, onJobCreated, onJobStatusChanged, onJobStepAdded } from '../../services/signalRService';
 
 const JobsPage: React.FC = () => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const [statusFilter, setStatusFilter] = useState<JobStatus | undefined>();
   const [liveStepsMap, setLiveStepsMap] = useState<Map<string, JobStep[]>>(new Map());
   const { items, isLoading, error, refetch } = useJobs(workspaceId!, statusFilter);
-  const isSignalRReady = useSignalRReady();
 
   useEffect(() => {
-    if (!isSignalRReady) return;
-
     const offCreated = onJobCreated(() => refetch());
     const offChanged = onJobStatusChanged(() => refetch());
     const offStepAdded = onJobStepAdded((event: any) => {
@@ -42,15 +38,15 @@ const JobsPage: React.FC = () => {
       });
     });
 
-    const unsubscribeReconnected = onReconnected(refetch);
+    const unsubscribeConnectionReady = onConnectionReady(refetch);
 
     return () => {
       offCreated();
       offChanged();
       offStepAdded();
-      unsubscribeReconnected();
+      unsubscribeConnectionReady();
     };
-  }, [isSignalRReady, refetch]);
+  }, [refetch]);
 
   if (!workspaceId) return null;
 

@@ -5,7 +5,7 @@ import ModalErrorBanner from './ModalErrorBanner';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { marked, Renderer } from 'marked';
 import { Ticket, TicketPriority, TicketStatus, Comment, WorkflowDefinition, Agent, TicketStatusChangedEvent } from '../types';
-import { onTicketStatusChanged, onReconnected, onWorkflowTicketSwitched, WorkflowTicketSwitchedEvent } from '../services/signalRService';
+import { onTicketStatusChanged, onConnectionReady, onWorkflowTicketSwitched, WorkflowTicketSwitchedEvent } from '../services/signalRService';
 import { addComment, updateTicket, getTickets, getTicketById, convertToExternal, deleteTicket, getTicketStatuses, getTicketPriorities, generateSummary } from '../services/ticketService';
 import { getWorkflowDefinitions } from '../services/workflowService';
 import { getUser } from '../services/authService';
@@ -291,12 +291,12 @@ const TicketList: React.FC<TicketListProps> = () => {
     };
 
     const unsubscribeTicketStatus = onTicketStatusChanged(handleTicketStatusChanged);
-    const unsubscribeReconnected = onReconnected(loadInitialTickets);
+    const unsubscribeConnectionReady = onConnectionReady(loadInitialTickets);
     const unsubscribeWorkflowSwitched = onWorkflowTicketSwitched(handleWorkflowTicketSwitched);
 
     return () => {
       unsubscribeTicketStatus();
-      unsubscribeReconnected();
+      unsubscribeConnectionReady();
       unsubscribeWorkflowSwitched();
     };
   }, [workspaceId]);

@@ -128,6 +128,8 @@ public class WorkflowDefinitionService : IWorkflowDefinitionService
 
             var stepType = string.Equals(r.Type, "Condition", StringComparison.OrdinalIgnoreCase)
                 ? WorkflowStepType.Condition
+                : string.Equals(r.Type, "HumanApproval", StringComparison.OrdinalIgnoreCase)
+                ? WorkflowStepType.HumanApproval
                 : WorkflowStepType.Agent;
 
             Guid? trueNextStepId = null;

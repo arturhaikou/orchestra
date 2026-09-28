@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GitBranch, ChevronDown, ChevronRight, Square } from 'lucide-react';
-import { JobSummary } from '../../types';
+import { JobStatus, JobSummary, WorkflowDefinition, WorkflowExecution } from '../../types';
 import JobStatusBadge from './JobStatusBadge';
 import { cancelJob } from '../../services/jobService';
+import { getWorkflowDefinition, getWorkflowExecution } from '../../services/workflowService';
+import {
+  onConnectionReady,
+  onWorkflowExecutionStatusChanged,
+  onWorkflowStepCompleted,
+  onWorkflowStepJobAssigned,
+  onWorkflowStepStarted,
+} from '../../services/signalRService';
+import { getLatestStepExecution } from '../../utils/workflowStepExecution';
 
 interface Props {
   job: JobSummary;
@@ -16,6 +25,59 @@ const WorkflowJobCard: React.FC<Props> = ({ job, stepJobs, workspaceId, onCancel
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [workflowExecution, setWorkflowExecution] = useState<WorkflowExecution | null>(null);
+  const [workflowDefinition, setWorkflowDefinition] = useState<WorkflowDefinition | null>(null);
+  const [isWorkflowLoading, setIsWorkflowLoading] = useState(true);
+  const [workflowLoadError, setWorkflowLoadError] = useState(false);
+  const workflowExecutionId = job.workflowExecutionId;
+  const workflowRequestId = useRef(0);
+
+  const loadWorkflowData = useCallback(async () => {
+    const requestId = ++workflowRequestId.current;
+    if (!workflowExecutionId) {
+      setIsWorkflowLoading(false);
+      return;
+    }
+
+    setIsWorkflowLoading(true);
+    try {
+      const execution = await getWorkflowExecution(workflowExecutionId);
+      const definition = await getWorkflowDefinition(execution.workflowDefinitionId);
+      if (requestId !== workflowRequestId.current) return;
+      setWorkflowExecution(execution);
+      setWorkflowDefinition(definition);
+      setWorkflowLoadError(false);
+    } catch {
+      if (requestId === workflowRequestId.current) setWorkflowLoadError(true);
+    } finally {
+      if (requestId === workflowRequestId.current) setIsWorkflowLoading(false);
+    }
+  }, [workflowExecutionId]);
+
+  useEffect(() => {
+    void loadWorkflowData();
+  }, [loadWorkflowData]);
+
+  useEffect(() => {
+    if (!workflowExecutionId) return;
+
+    const refreshForExecution = (event: { workflowExecutionId: string }) => {
+      if (event.workflowExecutionId === workflowExecutionId) void loadWorkflowData();
+    };
+    const offStarted = onWorkflowStepStarted(refreshForExecution);
+    const offCompleted = onWorkflowStepCompleted(refreshForExecution);
+    const offStatusChanged = onWorkflowExecutionStatusChanged(refreshForExecution);
+    const offJobAssigned = onWorkflowStepJobAssigned(refreshForExecution);
+    const offConnectionReady = onConnectionReady(() => void loadWorkflowData());
+
+    return () => {
+      offStarted();
+      offCompleted();
+      offStatusChanged();
+      offJobAssigned();
+      offConnectionReady();
+    };
+  }, [loadWorkflowData, workflowExecutionId]);
 
   const isStoppable = job.status === 'Running' || job.status === 'WaitingForInput';
 
@@ -37,6 +99,7 @@ const WorkflowJobCard: React.FC<Props> = ({ job, stepJobs, workspaceId, onCancel
   const sortedSteps = [...stepJobs].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
+  const workflowSteps = workflowDefinition?.steps.slice().sort((a, b) => a.order - b.order);
 
   return (
     <div
@@ -74,7 +137,55 @@ const WorkflowJobCard: React.FC<Props> = ({ job, stepJobs, workspaceId, onCancel
         </div>
       </div>
 
-      {expanded && sortedSteps.length > 0 && (
+      {expanded && workflowSteps && workflowExecution && workflowExecutionId && (
+        <div className="border-t border-border pt-2 space-y-1">
+          {workflowSteps.map(step => {
+            const stepExecution = getLatestStepExecution(workflowExecution.stepExecutions, step.order);
+            const stepJob = stepExecution?.jobId
+              ? stepJobs.find(candidate => candidate.id === stepExecution.jobId)
+              : undefined;
+            const activeStepStatus = stepExecution?.status === 'Running' || stepExecution?.status === 'WaitingForInput'
+              ? stepExecution.status
+              : undefined;
+            const hasTerminalStepStatus = stepExecution?.status === 'Completed' ||
+              stepExecution?.status === 'Failed' ||
+              stepExecution?.status === 'Cancelled';
+            const status: JobStatus = hasTerminalStepStatus
+              ? stepExecution.status
+              : workflowExecution?.status === 'Cancelled'
+                ? 'Cancelled'
+                : activeStepStatus ?? stepJob?.status ?? stepExecution?.status ?? 'Pending';
+            const label = step.stepType === 'HumanApproval'
+              ? 'Human approval'
+              : step.stepType === 'Condition'
+                ? 'Condition'
+                : step.agentName || 'Agent step';
+            const jobId = stepExecution?.jobId;
+            const statusLabel = status === 'WaitingForInput' ? 'Waiting Input' : status;
+
+            return (
+              <button
+                key={step.id}
+                type="button"
+                aria-label={`${label}: ${statusLabel}`}
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surfaceHighlight cursor-pointer transition-colors text-left"
+                onClick={e => {
+                  e.stopPropagation();
+                  navigate(jobId
+                    ? `/workspaces/${workspaceId}/jobs/${jobId}`
+                    : `/workspaces/${workspaceId}/workflow-executions/${workflowExecutionId}`);
+                }}
+              >
+                <span className="text-[11px] text-textMuted w-4 shrink-0 text-center font-mono">{step.order + 1}</span>
+                <span className="text-xs text-text flex-1 truncate">{label}</span>
+                <JobStatusBadge status={status} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {expanded && !workflowSteps && sortedSteps.length > 0 && (
         <div className="border-t border-border pt-2 space-y-1">
           {sortedSteps.map((step, idx) => (
             <div
@@ -90,7 +201,15 @@ const WorkflowJobCard: React.FC<Props> = ({ job, stepJobs, workspaceId, onCancel
         </div>
       )}
 
-      {expanded && sortedSteps.length === 0 && (
+      {expanded && workflowLoadError && (
+        <p className="text-xs text-red-400 border-t border-border pt-2">Workflow steps could not be loaded.</p>
+      )}
+
+      {expanded && isWorkflowLoading && (
+        <p className="text-xs text-textMuted border-t border-border pt-2">Loading workflow steps...</p>
+      )}
+
+      {expanded && !isWorkflowLoading && !workflowLoadError && !workflowSteps && sortedSteps.length === 0 && (
         <p className="text-xs text-textMuted border-t border-border pt-2">No steps started yet.</p>
       )}
 

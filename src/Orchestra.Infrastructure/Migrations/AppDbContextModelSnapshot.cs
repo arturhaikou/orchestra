@@ -1210,6 +1210,47 @@ namespace Orchestra.Infrastructure.Migrations
                     b.ToTable("UserWorkspaces", (string)null);
                 });
 
+            modelBuilder.Entity("Orchestra.Domain.Entities.WorkflowApprovalRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HumanNotes")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PreviousStepOutput")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StepExecutionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkflowExecutionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StepExecutionId");
+
+                    b.HasIndex("WorkflowExecutionId");
+
+                    b.HasIndex("WorkspaceId", "Status");
+
+                    b.ToTable("WorkflowApprovalRequests");
+                });
+
             modelBuilder.Entity("Orchestra.Domain.Entities.WorkflowDefinition", b =>
                 {
                     b.Property<Guid>("Id")

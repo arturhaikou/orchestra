@@ -23,6 +23,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
     private static readonly Guid CompletedStatusId = Guid.Parse("88888888-8888-8888-8888-888888888888");
     private readonly IWorkflowExecutionRepository _executionRepository;
     private readonly IWorkflowDefinitionRepository _definitionRepository;
+    private readonly IWorkflowApprovalRequestRepository _approvalRequestRepository;
     private readonly IAgentRuntimeService _agentRuntimeService;
     private readonly IAgentDataAccess _agentDataAccess;
     private readonly IAgentContextBuilder _agentContextBuilder;
@@ -34,11 +35,13 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
     private readonly IWorkspaceAIProviderRepository _aiProviderRepository;
     private readonly IChatClientResolver _chatClientResolver;
     private readonly IJobStepWriter _jobStepWriter;
+    private readonly WorkflowApprovalDecisionQueue _approvalDecisionQueue;
     private readonly ILogger<WorkflowExecutionEngine> _logger;
 
     public WorkflowExecutionEngine(
         IWorkflowExecutionRepository executionRepository,
         IWorkflowDefinitionRepository definitionRepository,
+        IWorkflowApprovalRequestRepository approvalRequestRepository,
         IAgentRuntimeService agentRuntimeService,
         IAgentDataAccess agentDataAccess,
         IAgentContextBuilder agentContextBuilder,
@@ -50,10 +53,12 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         IWorkspaceAIProviderRepository aiProviderRepository,
         IChatClientResolver chatClientResolver,
         IJobStepWriter jobStepWriter,
+        WorkflowApprovalDecisionQueue approvalDecisionQueue,
         ILogger<WorkflowExecutionEngine> logger)
     {
         _executionRepository = executionRepository;
         _definitionRepository = definitionRepository;
+        _approvalRequestRepository = approvalRequestRepository;
         _agentRuntimeService = agentRuntimeService;
         _agentDataAccess = agentDataAccess;
         _agentContextBuilder = agentContextBuilder;
@@ -65,6 +70,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         _aiProviderRepository = aiProviderRepository;
         _chatClientResolver = chatClientResolver;
         _jobStepWriter = jobStepWriter;
+        _approvalDecisionQueue = approvalDecisionQueue;
         _logger = logger;
     }
 
@@ -81,8 +87,22 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
             WorkflowExecutionStatus.Cancelled)
             return false;
 
+        var stepExecutions = await _executionRepository.GetStepExecutionsByExecutionIdAsync(
+            workflowExecutionId, cancellationToken);
+
         execution.MarkCancelled();
         await _executionRepository.UpdateAsync(execution, cancellationToken);
+
+        foreach (var stepExecution in stepExecutions)
+        {
+            if (stepExecution.Status is WorkflowExecutionStatus.Completed or
+                WorkflowExecutionStatus.Failed or
+                WorkflowExecutionStatus.Cancelled)
+                continue;
+
+            stepExecution.MarkCancelled();
+            await _executionRepository.UpdateStepExecutionAsync(stepExecution, cancellationToken);
+        }
 
         await _notificationService.NotifyWorkflowExecutionStatusChangedAsync(
             new WorkflowExecutionStatusChangedNotification(
@@ -303,6 +323,13 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         CancellationToken cancellationToken)
     {
         var step = steps.FirstOrDefault(s => s.Order == stepIndex) ?? steps[stepIndex];
+
+        // Human approval steps pause for user decision.
+        if (step.StepType == WorkflowStepType.HumanApproval)
+        {
+            await ExecuteHumanApprovalStepAsync(workflowExecution, steps, step, previousOutput, cancellationToken);
+            return;
+        }
 
         // Condition steps are evaluated inline — no agent job needed.
         if (step.StepType == WorkflowStepType.Condition)
@@ -563,7 +590,11 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
 
         // Detect loopback: step already has a job execution in this workflow run
         var allExecutions = await _executionRepository.GetStepExecutionsByExecutionIdAsync(workflowExecution.Id, cancellationToken);
-        var existingExecution = allExecutions.FirstOrDefault(e => e.StepIndex == nextStep.Order && e.JobId.HasValue);
+        var existingExecution = allExecutions
+            .Where(e => e.StepIndex == nextStep.Order && e.JobId.HasValue)
+            .OrderByDescending(e => e.StartedAt)
+            .ThenByDescending(e => e.Id)
+            .FirstOrDefault();
 
         if (existingExecution != null)
         {
@@ -577,19 +608,49 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
                 return;
             }
 
+            existingExecution.MarkRunning();
+            await _executionRepository.UpdateStepExecutionAsync(existingExecution, cancellationToken);
+            await _notificationService.NotifyWorkflowStepStartedAsync(
+                new WorkflowStepStartedNotification(
+                    workflowExecution.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    nextStep.Order),
+                cancellationToken);
+            await _notificationService.NotifyWorkflowStepJobAssignedAsync(
+                new WorkflowStepJobAssignedNotification(
+                    workflowExecution.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    nextStep.Order,
+                    existingExecution.JobId!.Value),
+                cancellationToken);
+
             // Continue the existing job via follow-up (resumes the prior conversation unless the
             // step author opted into a fresh-context retry)
-            await _agentRuntimeService.ExecuteFollowUpAsync(
-                existingExecution.JobId!.Value,
-                previousOutput ?? string.Empty,
-                resumeContext: !step.ForceFreshContextOnRetry,
-                cancellationToken: cancellationToken);
+            try
+            {
+                await _agentRuntimeService.ExecuteFollowUpAsync(
+                    existingExecution.JobId!.Value,
+                    previousOutput ?? string.Empty,
+                    resumeContext: !step.ForceFreshContextOnRetry,
+                    cancellationToken: cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                await MarkRetryFailedAsync(workflowExecution, existingExecution, nextStep.Order);
+                throw;
+            }
 
             var retriedJob = await _jobService.GetJobAsync(existingExecution.JobId.Value, cancellationToken);
             var retriedOutput = retriedJob?.FinalResponse;
 
             existingExecution.IncrementRetry();
-            existingExecution.UpdateOutput(retriedOutput);
+            existingExecution.MarkCompleted(retriedOutput);
             await _executionRepository.UpdateStepExecutionAsync(existingExecution, cancellationToken);
 
             await _notificationService.NotifyWorkflowStepCompletedAsync(
@@ -639,6 +700,422 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
             // Forward path: first-time execution of this step
             await ExecuteStepAsync(workflowExecution, steps, nextStep.Order, previousOutput, cancellationToken);
         }
+    }
+
+    private async Task ExecuteHumanApprovalStepAsync(
+        WorkflowExecution workflowExecution,
+        List<WorkflowStep> steps,
+        WorkflowStep step,
+        string? previousOutput,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogInformation(
+            "Executing human approval step {StepId} in workflow execution {ExecutionId}",
+            step.Id, workflowExecution.Id);
+
+        var stepExecution = WorkflowStepExecution.Create(workflowExecution.Id, step.Order);
+        await _executionRepository.AddStepExecutionAsync(stepExecution, cancellationToken);
+
+        await _notificationService.NotifyWorkflowStepStartedAsync(
+            new WorkflowStepStartedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                step.Order),
+            cancellationToken);
+
+        var approvalRequest = WorkflowApprovalRequest.Create(
+            workflowExecution.Id,
+            stepExecution.Id,
+            workflowExecution.WorkspaceId,
+            previousOutput);
+
+        await _approvalRequestRepository.AddAsync(approvalRequest, cancellationToken);
+
+        workflowExecution.MarkWaitingForInput();
+        await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+
+        stepExecution.MarkWaitingForInput();
+        await _executionRepository.UpdateStepExecutionAsync(stepExecution, cancellationToken);
+
+        if (workflowExecution.WorkflowJobId.HasValue)
+            await _jobService.UpdateJobStatusAsync(
+                workflowExecution.WorkflowJobId.Value,
+                JobStatus.WaitingForInput,
+                cancellationToken: cancellationToken);
+
+        await _notificationService.NotifyWorkflowExecutionStatusChangedAsync(
+            new WorkflowExecutionStatusChangedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                WorkflowExecutionStatus.WaitingForInput),
+            cancellationToken);
+
+        await _notificationService.NotifyWorkflowApprovalRequestedAsync(
+            new WorkflowApprovalRequestedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                step.Order,
+                approvalRequest.Id),
+            cancellationToken);
+
+        var ticket = await _ticketDataAccess.GetTicketByIdAsync(workflowExecution.TicketId, cancellationToken);
+        if (ticket != null)
+        {
+            var previousStep = steps.Where(s => s.Order < step.Order).OrderByDescending(s => s.Order).FirstOrDefault();
+            var previousStepName = previousStep?.StepType == WorkflowStepType.Agent ? "Agent" : "Previous Step";
+
+            await _notificationService.NotifyGlobalWorkflowApprovalRequestedAsync(
+                new GlobalWorkflowApprovalRequestedNotification(
+                    workflowExecution.WorkspaceId,
+                    ticket.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    ticket.Title,
+                    previousStepName,
+                    previousOutput,
+                    approvalRequest.Id),
+                cancellationToken);
+        }
+    }
+
+    public async Task<bool> HandleApprovalDecisionAsync(
+        Guid approvalRequestId,
+        ApprovalDecision decision,
+        CancellationToken cancellationToken = default,
+        string? humanNotes = null)
+    {
+        var approvalRequest = await _approvalRequestRepository.GetByIdAsync(approvalRequestId, cancellationToken);
+        if (approvalRequest is null)
+        {
+            throw new InvalidOperationException($"Approval request {approvalRequestId} was not found.");
+        }
+
+        if (approvalRequest.Status != ApprovalStatus.Pending)
+        {
+            return false;
+        }
+
+        if (decision == ApprovalDecision.Cancel)
+        {
+            approvalRequest.Cancel();
+            await _approvalRequestRepository.UpdateAsync(approvalRequest, cancellationToken);
+            await CancelWorkflowAsync(approvalRequest.WorkflowExecutionId, cancellationToken);
+            return true;
+        }
+
+        var stepExecution = await _executionRepository.GetStepExecutionByIdAsync(
+            approvalRequest.StepExecutionId, cancellationToken)
+            ?? throw new InvalidOperationException($"Step execution {approvalRequest.StepExecutionId} was not found.");
+        var workflowExecution = await _executionRepository.GetByIdAsync(
+            approvalRequest.WorkflowExecutionId, cancellationToken)
+            ?? throw new InvalidOperationException($"Workflow execution {approvalRequest.WorkflowExecutionId} was not found.");
+
+        if (decision == ApprovalDecision.Approve)
+            approvalRequest.Approve(humanNotes);
+        else
+            approvalRequest.Reject(humanNotes);
+        await _approvalRequestRepository.UpdateAsync(approvalRequest, cancellationToken);
+
+        stepExecution.MarkCompleted(approvalRequest.PreviousStepOutput ?? string.Empty);
+        await _executionRepository.UpdateStepExecutionAsync(stepExecution, cancellationToken);
+
+        workflowExecution.AdvanceToStep(stepExecution.StepIndex);
+        await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+
+        if (workflowExecution.WorkflowJobId.HasValue)
+            await _jobService.UpdateJobStatusAsync(
+                workflowExecution.WorkflowJobId.Value,
+                JobStatus.Running,
+                cancellationToken: cancellationToken);
+
+        await _notificationService.NotifyWorkflowStepCompletedAsync(
+            new WorkflowStepCompletedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                stepExecution.StepIndex,
+                WorkflowExecutionStatus.Completed),
+            cancellationToken);
+        await _notificationService.NotifyWorkflowExecutionStatusChangedAsync(
+            new WorkflowExecutionStatusChangedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                WorkflowExecutionStatus.Running),
+            cancellationToken);
+
+        await _approvalDecisionQueue.EnqueueAsync(
+            new WorkflowApprovalDecision(approvalRequestId, decision, approvalRequest.HumanNotes),
+            CancellationToken.None);
+        return true;
+    }
+
+    public async Task ContinueApprovalDecisionAsync(
+        Guid approvalRequestId,
+        ApprovalDecision decision,
+        CancellationToken cancellationToken = default,
+        string? humanNotes = null)
+    {
+        var approvalRequest = await _approvalRequestRepository.GetByIdAsync(approvalRequestId, cancellationToken);
+        if (approvalRequest is null)
+            throw new InvalidOperationException($"Approval request {approvalRequestId} was not found.");
+
+        var expectedStatus = decision switch
+        {
+            ApprovalDecision.Approve => ApprovalStatus.Approved,
+            ApprovalDecision.Reject => ApprovalStatus.Rejected,
+            _ => throw new InvalidOperationException($"Decision {decision} cannot be continued.")
+        };
+        if (approvalRequest.Status != expectedStatus)
+            throw new InvalidOperationException($"Approval request {approvalRequestId} is not {expectedStatus}.");
+
+        var stepExecution = await _executionRepository.GetStepExecutionByIdAsync(
+            approvalRequest.StepExecutionId, cancellationToken)
+            ?? throw new InvalidOperationException($"Step execution {approvalRequest.StepExecutionId} was not found.");
+        var workflowExecution = await _executionRepository.GetByIdAsync(
+            approvalRequest.WorkflowExecutionId, cancellationToken)
+            ?? throw new InvalidOperationException($"Workflow execution {approvalRequest.WorkflowExecutionId} was not found.");
+        var steps = await _definitionRepository.GetStepsByDefinitionIdAsync(
+            workflowExecution.WorkflowDefinitionId, cancellationToken);
+        var currentStep = steps.FirstOrDefault(s => s.Order == stepExecution.StepIndex)
+            ?? throw new InvalidOperationException($"Workflow step {stepExecution.StepIndex} was not found.");
+
+        try
+        {
+            if (decision == ApprovalDecision.Approve)
+                await HandleApprovalApprovedAsync(
+                    approvalRequest, stepExecution, workflowExecution, steps, currentStep, humanNotes, cancellationToken);
+            else
+                await HandleApprovalRejectedAsync(
+                    approvalRequest, stepExecution, workflowExecution, steps, currentStep, humanNotes, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to continue workflow execution {ExecutionId} after approval {ApprovalRequestId}",
+                workflowExecution.Id,
+                approvalRequestId);
+            await FailWorkflowAsync(workflowExecution, CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task HandleApprovalApprovedAsync(
+        WorkflowApprovalRequest approvalRequest,
+        WorkflowStepExecution stepExecution,
+        WorkflowExecution workflowExecution,
+        List<WorkflowStep> steps,
+        WorkflowStep currentStep,
+        string? humanNotes,
+        CancellationToken cancellationToken)
+    {
+        Guid? nextStepId = currentStep.TrueNextStepId;
+
+        // Fall back to linear order if no explicit routing.
+        if (nextStepId == null)
+        {
+            var nextStepIndex = stepExecution.StepIndex + 1;
+            if (nextStepIndex >= steps.Count)
+            {
+                await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+            workflowExecution.AdvanceToStep(nextStepIndex);
+            await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+            await ExecuteStepAsync(workflowExecution, steps, nextStepIndex, AppendHumanNotes(approvalRequest.PreviousStepOutput, humanNotes), cancellationToken);
+            return;
+        }
+
+        var nextStep = steps.FirstOrDefault(s => s.Id == nextStepId.Value);
+        if (nextStep == null)
+        {
+            await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+            return;
+        }
+
+        workflowExecution.AdvanceToStep(nextStep.Order);
+        await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+        await ExecuteStepAsync(workflowExecution, steps, nextStep.Order, AppendHumanNotes(approvalRequest.PreviousStepOutput, humanNotes), cancellationToken);
+    }
+
+    private async Task HandleApprovalRejectedAsync(
+        WorkflowApprovalRequest approvalRequest,
+        WorkflowStepExecution stepExecution,
+        WorkflowExecution workflowExecution,
+        List<WorkflowStep> steps,
+        WorkflowStep currentStep,
+        string? humanNotes,
+        CancellationToken cancellationToken)
+    {
+        var nextStepId = currentStep.FalseNextStepId;
+        if (nextStepId == null)
+        {
+            _logger.LogWarning(
+                "Approval step {StepId} rejected but no FalseNextStepId configured; failing workflow {ExecutionId}",
+                currentStep.Id, workflowExecution.Id);
+            await FailWorkflowAsync(workflowExecution, cancellationToken);
+            return;
+        }
+
+        var nextStep = steps.FirstOrDefault(s => s.Id == nextStepId.Value);
+        if (nextStep == null)
+        {
+            await FailWorkflowAsync(workflowExecution, cancellationToken);
+            return;
+        }
+
+        workflowExecution.AdvanceToStep(nextStep.Order);
+        await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+
+        // Detect loopback: step already has execution in this workflow run
+        var allExecutions = await _executionRepository.GetStepExecutionsByExecutionIdAsync(workflowExecution.Id, cancellationToken);
+        var existingExecution = allExecutions
+            .Where(e => e.StepIndex == nextStep.Order && e.JobId.HasValue)
+            .OrderByDescending(e => e.StartedAt)
+            .ThenByDescending(e => e.Id)
+            .FirstOrDefault();
+
+        if (existingExecution != null)
+        {
+            // Loopback path: check retry limit before proceeding
+            if (currentStep.MaxRetries.HasValue && existingExecution.RetryCount >= currentStep.MaxRetries.Value)
+            {
+                _logger.LogWarning(
+                    "Maximum retries ({MaxRetries}) reached for loopback in workflow execution {ExecutionId}",
+                    currentStep.MaxRetries.Value, workflowExecution.Id);
+                await FailWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+
+            existingExecution.MarkRunning();
+            await _executionRepository.UpdateStepExecutionAsync(existingExecution, cancellationToken);
+            await _notificationService.NotifyWorkflowStepStartedAsync(
+                new WorkflowStepStartedNotification(
+                    workflowExecution.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    nextStep.Order),
+                cancellationToken);
+            await _notificationService.NotifyWorkflowStepJobAssignedAsync(
+                new WorkflowStepJobAssignedNotification(
+                    workflowExecution.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    nextStep.Order,
+                    existingExecution.JobId!.Value),
+                cancellationToken);
+
+            // Continue the existing job via follow-up
+            try
+            {
+                await _agentRuntimeService.ExecuteFollowUpAsync(
+                    existingExecution.JobId!.Value,
+                    string.IsNullOrWhiteSpace(humanNotes)
+                        ? approvalRequest.PreviousStepOutput ?? string.Empty
+                        : humanNotes,
+                    resumeContext: !currentStep.ForceFreshContextOnRetry,
+                    cancellationToken: cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                await MarkRetryFailedAsync(workflowExecution, existingExecution, nextStep.Order);
+                throw;
+            }
+
+            var retriedJob = await _jobService.GetJobAsync(existingExecution.JobId.Value, cancellationToken);
+            var retriedOutput = retriedJob?.FinalResponse;
+
+            existingExecution.IncrementRetry();
+            existingExecution.MarkCompleted(retriedOutput);
+            await _executionRepository.UpdateStepExecutionAsync(existingExecution, cancellationToken);
+
+            await _notificationService.NotifyWorkflowStepCompletedAsync(
+                new WorkflowStepCompletedNotification(
+                    workflowExecution.WorkspaceId,
+                    workflowExecution.Id,
+                    workflowExecution.TicketId,
+                    nextStep.Order,
+                    WorkflowExecutionStatus.Completed),
+                cancellationToken);
+
+            // Advance to the step after the retried step
+            Guid? afterRetryStepId = nextStep.TrueNextStepId;
+            if (afterRetryStepId == null && nextStep.StepType != WorkflowStepType.Condition && nextStep.StepType != WorkflowStepType.HumanApproval)
+            {
+                var afterRetryIndex = nextStep.Order + 1;
+                if (afterRetryIndex >= steps.Count)
+                {
+                    await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                    return;
+                }
+                workflowExecution.AdvanceToStep(afterRetryIndex);
+                await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+                await ExecuteStepAsync(workflowExecution, steps, afterRetryIndex, retriedOutput, cancellationToken);
+                return;
+            }
+
+            if (afterRetryStepId == null)
+            {
+                await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+
+            var afterRetryStep = steps.FirstOrDefault(s => s.Id == afterRetryStepId.Value);
+            if (afterRetryStep == null)
+            {
+                await CompleteWorkflowAsync(workflowExecution, cancellationToken);
+                return;
+            }
+
+            workflowExecution.AdvanceToStep(afterRetryStep.Order);
+            await _executionRepository.UpdateAsync(workflowExecution, cancellationToken);
+            await ExecuteStepAsync(workflowExecution, steps, afterRetryStep.Order, retriedOutput, cancellationToken);
+        }
+        else
+        {
+            // Forward path: first-time execution of this step
+            await ExecuteStepAsync(workflowExecution, steps, nextStep.Order, AppendHumanNotes(approvalRequest.PreviousStepOutput, humanNotes), cancellationToken);
+        }
+    }
+
+    private async Task MarkRetryFailedAsync(
+        WorkflowExecution workflowExecution,
+        WorkflowStepExecution stepExecution,
+        int stepIndex)
+    {
+        stepExecution.MarkFailed();
+        await _executionRepository.UpdateStepExecutionAsync(stepExecution, CancellationToken.None);
+        await _notificationService.NotifyWorkflowStepCompletedAsync(
+            new WorkflowStepCompletedNotification(
+                workflowExecution.WorkspaceId,
+                workflowExecution.Id,
+                workflowExecution.TicketId,
+                stepIndex,
+                WorkflowExecutionStatus.Failed),
+            CancellationToken.None);
+    }
+
+    private static string? AppendHumanNotes(string? previousOutput, string? humanNotes)
+    {
+        if (string.IsNullOrWhiteSpace(humanNotes))
+            return previousOutput;
+
+        var notesSection = $"## Human Notes\n\n{humanNotes.Trim()}";
+        return string.IsNullOrWhiteSpace(previousOutput)
+            ? notesSection
+            : $"{previousOutput.TrimEnd()}\n\n{notesSection}";
     }
 
     private async Task<(bool Result, string ReasoningText)> EvaluateConditionAsync(
