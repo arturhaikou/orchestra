@@ -8,6 +8,8 @@ public class WorkflowStep
     public Guid WorkflowDefinitionId { get; private set; }
     public int Order { get; private set; }
     public Guid? AgentId { get; private set; }
+    public string? ModelOverride { get; private set; }
+    public string? ReasoningEffortOverride { get; private set; }
     public string? InstructionOverride { get; private set; }
     public bool PassPreviousOutput { get; private set; }
     public WorkflowStepType StepType { get; private set; } = WorkflowStepType.Agent;
@@ -31,7 +33,9 @@ public class WorkflowStep
         Guid? trueNextStepId = null,
         Guid? falseNextStepId = null,
         int? maxRetries = null,
-        bool forceFreshContextOnRetry = false)
+        bool forceFreshContextOnRetry = false,
+        string? modelOverride = null,
+        string? reasoningEffortOverride = null)
     {
         if (workflowDefinitionId == Guid.Empty)
             throw new ArgumentException("WorkflowDefinition ID is required.", nameof(workflowDefinitionId));
@@ -48,6 +52,8 @@ public class WorkflowStep
             WorkflowDefinitionId = workflowDefinitionId,
             Order = order,
             AgentId = agentId,
+            ModelOverride = modelOverride,
+            ReasoningEffortOverride = reasoningEffortOverride,
             InstructionOverride = instructionOverride,
             PassPreviousOutput = passPreviousOutput,
             StepType = stepType,
@@ -69,7 +75,9 @@ public class WorkflowStep
         Guid? trueNextStepId = null,
         Guid? falseNextStepId = null,
         int? maxRetries = null,
-        bool forceFreshContextOnRetry = false)
+        bool forceFreshContextOnRetry = false,
+        string? modelOverride = null,
+        string? reasoningEffortOverride = null)
     {
         if (stepType == WorkflowStepType.Agent && (agentId == null || agentId == Guid.Empty))
             throw new ArgumentException("Agent ID is required for Agent steps.", nameof(agentId));
@@ -79,6 +87,8 @@ public class WorkflowStep
 
         Order = order;
         AgentId = agentId;
+        ModelOverride = modelOverride;
+        ReasoningEffortOverride = reasoningEffortOverride;
         InstructionOverride = instructionOverride;
         PassPreviousOutput = passPreviousOutput;
         StepType = stepType;

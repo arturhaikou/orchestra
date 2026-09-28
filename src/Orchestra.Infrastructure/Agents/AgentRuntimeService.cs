@@ -21,6 +21,7 @@ namespace Orchestra.Infrastructure.Agents;
 public class AgentRuntimeService : IAgentRuntimeService
 {
     private readonly IChatClientResolver _chatClientResolver;
+    private readonly IWorkspaceAIProviderRepository _aiProviderRepository;
     private readonly IAgentDataAccess _agentDataAccess;
     private readonly IJobDataAccess _jobDataAccess;
     private readonly IChatAgentRunner _chatAgentRunner;
@@ -44,6 +45,7 @@ public class AgentRuntimeService : IAgentRuntimeService
 
     public AgentRuntimeService(
         IChatClientResolver chatClientResolver,
+        IWorkspaceAIProviderRepository aiProviderRepository,
         IAgentDataAccess agentDataAccess,
         IJobDataAccess jobDataAccess,
         IChatAgentRunner chatAgentRunner,
@@ -63,6 +65,7 @@ public class AgentRuntimeService : IAgentRuntimeService
         IAIUsageDataAccess aiUsageDataAccess)
     {
         _chatClientResolver = chatClientResolver;
+        _aiProviderRepository = aiProviderRepository;
         _agentDataAccess = agentDataAccess;
         _jobDataAccess = jobDataAccess;
         _chatAgentRunner = chatAgentRunner;
@@ -88,6 +91,7 @@ public class AgentRuntimeService : IAgentRuntimeService
         AgentContextInput contextInput,
         string? agentModel = null,
         string? projectPrinciples = null,
+        string? reasoningEffort = null,
         JobContext? jobContext = null,
         Func<Guid, Task>? onJobCreated = null,
         CancellationToken cancellationToken = default)
@@ -117,8 +121,11 @@ public class AgentRuntimeService : IAgentRuntimeService
             string result;
             JobTrackingContext? jobTracking = null;
 
+            var effectiveModel = agentModel ?? agentEntity.Model;
+            var effectiveReasoningEffort = reasoningEffort ?? agentEntity.ReasoningEffort;
+
             if (IsCliAgent(agentEntity))
-                result = await ExecuteCliAgentAsync(agentEntity, contextInput.TextPrompt, jobId, jobContext?.WorkspaceId, combinedCts.Token);
+                result = await ExecuteCliAgentAsync(agentEntity, effectiveModel, effectiveReasoningEffort, contextInput.TextPrompt, jobId, jobContext?.WorkspaceId, combinedCts.Token);
             else
             {
                 jobTracking = jobId.HasValue && jobContext?.WorkspaceId is not null
@@ -128,7 +135,7 @@ public class AgentRuntimeService : IAgentRuntimeService
                 result = await ExecuteChatAgentAsync(
                     agentEntity,
                     agentId,
-                    agentModel,
+                    effectiveModel,
                     projectPrinciples,
                     contextInput.TextPrompt,
                     contextInput.Images,
@@ -214,6 +221,8 @@ public class AgentRuntimeService : IAgentRuntimeService
 
     private async Task<string> ExecuteCliAgentAsync(
         Orchestra.Domain.Entities.Agent agent,
+        string? model,
+        string? reasoningEffort,
         string contextPrompt,
         Guid? jobId,
         Guid? workspaceId,
@@ -233,13 +242,15 @@ public class AgentRuntimeService : IAgentRuntimeService
         }
 
         if (jobId.HasValue && workspaceId.HasValue)
-            return await ExecuteCliAgentWithTrackingAsync(agent, contextPrompt, isReadOnly, jobId.Value, workspaceId.Value, cancellationToken);
+            return await ExecuteCliAgentWithTrackingAsync(agent, model, reasoningEffort, contextPrompt, isReadOnly, jobId.Value, workspaceId.Value, cancellationToken);
 
-        return await ExecuteCliAgentWithoutTrackingAsync(agent, contextPrompt, isReadOnly, cancellationToken);
+        return await ExecuteCliAgentWithoutTrackingAsync(agent, model, reasoningEffort, contextPrompt, isReadOnly, cancellationToken);
     }
 
     private async Task<string> ExecuteCliAgentWithTrackingAsync(
         Orchestra.Domain.Entities.Agent agent,
+        string? model,
+        string? reasoningEffort,
         string contextPrompt,
         bool isReadOnly,
         Guid jobId,
@@ -247,9 +258,19 @@ public class AgentRuntimeService : IAgentRuntimeService
         CancellationToken cancellationToken,
         string? existingSessionId = null)
     {
-        var client = isReadOnly
-            ? await _cliClientFactory.CreateReadOnlyClientAsync(agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken)
-            : await _cliClientFactory.CreateClientAsync(agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
+        IAiCliClient client;
+        try
+        {
+            client = isReadOnly
+                ? await _cliClientFactory.CreateReadOnlyClientAsync(agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken)
+                : await _cliClientFactory.CreateClientAsync(agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken);
+        }
+        catch when (model is not null && !string.Equals(model, agent.Model, StringComparison.OrdinalIgnoreCase))
+        {
+            client = isReadOnly
+                ? await _cliClientFactory.CreateReadOnlyClientAsync(agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken)
+                : await _cliClientFactory.CreateClientAsync(agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
+        }
 
         await using var _ = client;
 
@@ -302,6 +323,8 @@ public class AgentRuntimeService : IAgentRuntimeService
 
     private async Task<string> ExecuteCliAgentWithoutTrackingAsync(
         Orchestra.Domain.Entities.Agent agent,
+        string? model,
+        string? reasoningEffort,
         string contextPrompt,
         bool isReadOnly,
         CancellationToken cancellationToken)
@@ -316,21 +339,63 @@ public class AgentRuntimeService : IAgentRuntimeService
 
         if (isReadOnly)
         {
-            await using var client = await _cliClientFactory.CreateReadOnlyClientAsync(
-                agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
-
-            var aiAgent = client.AsReadOnlyAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
-            var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
-            return response.GetFinalText() ?? "Agent completed execution (no response text)";
+            IAiCliClient client;
+            try
+            {
+                client = await _cliClientFactory.CreateReadOnlyClientAsync(
+                    agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken);
+            }
+            catch when (model is not null && !string.Equals(model, agent.Model, StringComparison.OrdinalIgnoreCase))
+            {
+                client = await _cliClientFactory.CreateReadOnlyClientAsync(
+                    agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
+            }
+            await using (client)
+            {
+                var aiAgent = client.AsReadOnlyAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
+                var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
+                return response.GetFinalText() ?? "Agent completed execution (no response text)";
+            }
         }
         else
         {
-            await using var client = await _cliClientFactory.CreateClientAsync(
-                agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
-
-            var aiAgent = client.AsAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
-            var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
-            return response.GetFinalText() ?? "Agent completed execution (no response text)";
+            IAiCliClient client;
+            try
+            {
+                client = await _cliClientFactory.CreateReadOnlyClientAsync(
+                    agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken);
+            }
+            catch when (model is not null && !string.Equals(model, agent.Model, StringComparison.OrdinalIgnoreCase))
+            {
+                client = await _cliClientFactory.CreateReadOnlyClientAsync(
+                    agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
+            }
+            await using (client)
+            {
+                var aiAgent = client.AsReadOnlyAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
+                var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
+                return response.Text ?? "Agent completed execution (no response text)";
+            }
+        }
+        else
+        {
+            IAiCliClient client;
+            try
+            {
+                client = await _cliClientFactory.CreateClientAsync(
+                    agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken);
+            }
+            catch when (model is not null && !string.Equals(model, agent.Model, StringComparison.OrdinalIgnoreCase))
+            {
+                client = await _cliClientFactory.CreateClientAsync(
+                    agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
+            }
+            await using (client)
+            {
+                var aiAgent = client.AsAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
+                var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
+                return response.GetFinalText() ?? "Agent completed execution (no response text)";
+            }
         }
     }
 
@@ -345,11 +410,28 @@ public class AgentRuntimeService : IAgentRuntimeService
         IReadOnlyList<string>? workflowSystemTools,
         CancellationToken cancellationToken)
     {
-        var chatClient = await _chatClientResolver.ResolveAsync(
-            agentEntity.WorkspaceId,
-            agentEntity.Model ?? throw new InvalidOperationException(
-                $"Agent {agentEntity.Id} has no model configured. Set Agent.Model before executing."),
-            cancellationToken);
+        var providerConfig = agentEntity.Model is null
+            ? await _aiProviderRepository.GetByWorkspaceIdAsync(agentEntity.WorkspaceId, cancellationToken)
+            : null;
+        var inheritedModel = agentEntity.Model
+            ?? providerConfig?.DefaultModelId
+            ?? throw new InvalidOperationException(
+                $"No model configured for agent {agentEntity.Id} or workspace {agentEntity.WorkspaceId}.");
+        IChatClient chatClient;
+        try
+        {
+            chatClient = await _chatClientResolver.ResolveAsync(
+                agentEntity.WorkspaceId,
+                agentModel ?? inheritedModel,
+                cancellationToken);
+        }
+        catch when (agentModel is not null && !string.Equals(agentModel, inheritedModel, StringComparison.OrdinalIgnoreCase))
+        {
+            chatClient = await _chatClientResolver.ResolveAsync(
+                agentEntity.WorkspaceId,
+                inheritedModel,
+                cancellationToken);
+        }
 
         var effectiveProjectPrinciples = projectPrinciples ?? agentEntity.ProjectPrinciples;
 
@@ -556,7 +638,7 @@ public class AgentRuntimeService : IAgentRuntimeService
             try
             {
                 var result = await ExecuteCliAgentWithTrackingAsync(
-                    agentEntity, cliPrompt, isReadOnly,
+                    agentEntity, agentEntity.Model, agentEntity.ReasoningEffort, cliPrompt, isReadOnly,
                     jobId, job.WorkspaceId, combinedCts.Token, existingSessionId);
 
                 await _jobService.UpdateJobStatusAsync(

@@ -36,6 +36,7 @@ public interface IAgentRuntimeService
         AgentContextInput contextInput,
         string? agentModel = null,
         string? projectPrinciples = null,
+        string? reasoningEffort = null,
         JobContext? jobContext = null,
         Func<Guid, Task>? onJobCreated = null,
         CancellationToken cancellationToken = default);

@@ -37,6 +37,8 @@ import {
   CreateWorkflowStepPayload,
 } from '../services/workflowService';
 import { getAgents } from '../services/agentService';
+import { fetchWorkspaceModels } from '../services/workspaceService';
+import { discoverModelsMetadataForIntegration } from '../services/cliIntegrationService';
 import { getOrthogonalRoute, type GraphRect } from '../utils/workflowGraphLayout';
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
@@ -107,6 +109,8 @@ interface AgentStepNodeData {
   instructionOverride: string;
   passPreviousOutput: boolean;
   systemTools: string[];
+  modelOverride?: string | null;
+  reasoningEffortOverride?: string | null;
   isNew?: boolean;
   [key: string]: unknown;
 }
@@ -114,6 +118,8 @@ interface AgentStepNodeData {
 interface ConditionNodeData {
   condition: string;
   maxRetries?: number | null;
+  modelOverride?: string | null;
+  reasoningEffortOverride?: string | null;
   forceFreshContextOnRetry?: boolean;
   isNew?: boolean;
   [key: string]: unknown;
@@ -202,6 +208,8 @@ function serializeGraph(nodes: Node[], edges: Edge[]): CreateWorkflowStepPayload
         instructionOverride: d.instructionOverride || null,
         passPreviousOutput: d.passPreviousOutput,
         systemTools: d.systemTools.length > 0 ? d.systemTools : null,
+        modelOverride: d.modelOverride || null,
+        reasoningEffortOverride: d.reasoningEffortOverride || null,
         type: 'Agent',
         trueNextClientId: nextNode ? extractId(nextNode) : null,
         falseNextClientId: null,
@@ -221,6 +229,8 @@ function serializeGraph(nodes: Node[], edges: Edge[]): CreateWorkflowStepPayload
         systemTools: null,
         type: 'Condition',
         condition: d.condition || null,
+        modelOverride: d.modelOverride || null,
+        reasoningEffortOverride: d.reasoningEffortOverride || null,
         trueNextClientId: trueNext && !trueNext.startsWith('end') ? extractId(trueNext) : null,
         falseNextClientId: falseNext && !falseNext.startsWith('end') ? extractId(falseNext) : null,
         maxRetries: d.maxRetries ?? null,
@@ -702,6 +712,7 @@ interface EditorProps {
   initialEdges: Edge[];
   agents: Agent[];
   availableSystemTools: string[];
+  workspaceModels: string[];
   onSaved: (wf: WorkflowDefinition) => void;
   onBack: () => void;
   onDelete: (id: string) => void;
@@ -712,6 +723,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
   initialName, initialDescription,
   initialNodes, initialEdges,
   agents, availableSystemTools,
+  workspaceModels,
   onSaved, onBack, onDelete,
 }) => {
   const { fitView, screenToFlowPosition, getEdges, getNode } = useReactFlow();
@@ -721,6 +733,9 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
   const [description, setDescription] = useState(initialDescription);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [agentSearch, setAgentSearch] = useState('');
+  const [nodeModels, setNodeModels] = useState<string[]>(workspaceModels);
+  const [nodeModelMetadata, setNodeModelMetadata] = useState<{ id: string; supportedReasoningEfforts?: string[] | null }[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
   const [isSaving, setIsSaving]       = useState(false);
   const [saveError, setSaveError]     = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -765,7 +780,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
 
     if (nodeType === 'condition') {
       const id = `cond-${crypto.randomUUID()}`;
-      setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', maxRetries: null, forceFreshContextOnRetry: false, isNew: true } as ConditionNodeData }]);
+      setRfNodes(prev => [...prev, { id, type: 'condition', position, data: { condition: '', modelOverride: null, reasoningEffortOverride: null, maxRetries: null, forceFreshContextOnRetry: false, isNew: true } as ConditionNodeData }]);
     } else if (nodeType === 'humanApproval') {
       const id = `approval-${crypto.randomUUID()}`;
       setRfNodes(prev => [...prev, { id, type: 'humanApproval', position, data: { maxRetries: null, forceFreshContextOnRetry: false, isNew: true } as HumanApprovalNodeData }]);
@@ -781,6 +796,7 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
         data: {
           agentId: agent.id, agentName: agent.name, agentRole: agent.role,
           instructionOverride: '', passPreviousOutput: false, systemTools: [], isNew: true,
+          modelOverride: null, reasoningEffortOverride: null,
         } as AgentStepNodeData,
       }]);
     }
@@ -837,6 +853,33 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
   };
 
   const selectedNode = rfNodes.find(n => n.id === selectedNodeId);
+  useEffect(() => {
+    if (!selectedNode || (selectedNode.type !== 'agentStep' && selectedNode.type !== 'condition')) {
+      setNodeModels(workspaceModels);
+      setNodeModelMetadata([]);
+      return;
+    }
+    const selectedAgentId = selectedNode.type === 'agentStep'
+      ? (selectedNode.data as AgentStepNodeData).agentId
+      : null;
+    const selectedAgent = agents.find(a => a.id === selectedAgentId);
+    if (!selectedAgent?.aiCliIntegrationId) {
+      setNodeModels(workspaceModels);
+      setNodeModelMetadata([]);
+      return;
+    }
+    setModelsLoading(true);
+    discoverModelsMetadataForIntegration(workspaceId, selectedAgent.aiCliIntegrationId)
+      .then(metadata => {
+        setNodeModelMetadata(metadata);
+        setNodeModels(metadata.map(m => m.id));
+      })
+      .catch(() => {
+        setNodeModelMetadata([]);
+        setNodeModels([]);
+      })
+      .finally(() => setModelsLoading(false));
+  }, [selectedNode, workspaceId, agents, workspaceModels]);
   const filteredAgents = agents.filter(a =>
     a.name.toLowerCase().includes(agentSearch.toLowerCase()) ||
     a.role.toLowerCase().includes(agentSearch.toLowerCase())
@@ -1092,6 +1135,36 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
                     </div>
 
                     <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Model override</label>
+                      <select
+                        value={d.modelOverride ?? ''}
+                        disabled={modelsLoading}
+                        onChange={e => updateSelectedData({ modelOverride: e.target.value || null, reasoningEffortOverride: e.target.value ? d.reasoningEffortOverride : null })}
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.surfaceHl, color: t.text, fontSize: 12, outline: 'none' }}
+                      >
+                        <option value="">Use agent default</option>
+                        {nodeModels.map(model => <option key={model} value={model}>{model}</option>)}
+                      </select>
+                      <p style={{ margin: '6px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>
+                        {modelsLoading ? 'Loading models…' : 'Overrides the model only for this workflow step.'}
+                      </p>
+                    </div>
+
+                    {d.modelOverride && nodeModelMetadata.find(m => m.id === d.modelOverride)?.supportedReasoningEfforts?.length ? (
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Reasoning effort</label>
+                        <select
+                          value={d.reasoningEffortOverride ?? ''}
+                          onChange={e => updateSelectedData({ reasoningEffortOverride: e.target.value || null })}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.surfaceHl, color: t.text, fontSize: 12, outline: 'none' }}
+                        >
+                          <option value="">Use agent default</option>
+                          {nodeModelMetadata.find(m => m.id === d.modelOverride)?.supportedReasoningEfforts?.map(effort => <option key={effort} value={effort}>{effort}</option>)}
+                        </select>
+                      </div>
+                    ) : null}
+
+                    <div>
                       <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Additional Instructions</label>
                       <textarea
                         value={d.instructionOverride}
@@ -1173,6 +1246,21 @@ const WorkflowEditorInner: React.FC<EditorProps> = ({
                       Natural-language condition evaluated by the workspace AI against the previous step's output.
                       Routes to <span style={{ color: EMERALD, fontWeight: 600 }}>True</span> or <span style={{ color: RED, fontWeight: 600 }}>False</span>.
                     </p>
+                    <div style={{ marginTop: 16 }}>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Model override</label>
+                      <select
+                        value={d.modelOverride ?? ''}
+                        disabled={modelsLoading}
+                        onChange={e => updateSelectedData({ modelOverride: e.target.value || null, reasoningEffortOverride: e.target.value ? d.reasoningEffortOverride : null })}
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.surfaceHl, color: t.text, fontSize: 12, outline: 'none' }}
+                      >
+                        <option value="">Use workspace default</option>
+                        {nodeModels.map(model => <option key={model} value={model}>{model}</option>)}
+                      </select>
+                      <p style={{ margin: '6px 0 0', fontSize: 11, color: t.textTert, lineHeight: 1.5 }}>
+                        {modelsLoading ? 'Loading models…' : 'Overrides the model only for this condition.'}
+                      </p>
+                    </div>
                     <div style={{ marginTop: 16 }}>
                       <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: t.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Max Retries</label>
                       <input
@@ -1282,6 +1370,7 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
   const [agents, setAgents] = useState<Agent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [availableSystemTools, setAvailableSystemTools] = useState<string[]>([]);
+  const [workspaceModels, setWorkspaceModels] = useState<string[]>([]);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -1297,11 +1386,12 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
   useEffect(() => {
     if (!workspaceId) return;
     setIsLoading(true);
-    Promise.all([getWorkflowDefinitions(workspaceId), getAgents(workspaceId), getWorkflowSystemTools()])
-      .then(([wfs, ags, tools]) => {
+    Promise.all([getWorkflowDefinitions(workspaceId), getAgents(workspaceId), getWorkflowSystemTools(), fetchWorkspaceModels(workspaceId)])
+      .then(([wfs, ags, tools, models]) => {
         setWorkflows(wfs);
         setAgents(ags);
         setAvailableSystemTools(tools);
+        setWorkspaceModels(models);
 
         // Handle pending workflow template
         if (pendingWorkflowTemplate) {
@@ -1389,7 +1479,13 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
           id: nodeId,
           type: 'condition',
           position: saved[nodeId] ?? { x: 0, y: 120 + i * NODE_Y_GAP },
-          data: { condition: step.condition ?? '', maxRetries: step.maxRetries ?? null, forceFreshContextOnRetry: step.forceFreshContextOnRetry ?? false } as ConditionNodeData,
+          data: {
+            condition: step.condition ?? '',
+            modelOverride: step.modelOverride ?? null,
+            reasoningEffortOverride: step.reasoningEffortOverride ?? null,
+            maxRetries: step.maxRetries ?? null,
+            forceFreshContextOnRetry: step.forceFreshContextOnRetry ?? false,
+          } as ConditionNodeData,
         });
       } else if (step.stepType === 'HumanApproval') {
         nodes.push({
@@ -1410,6 +1506,8 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
             instructionOverride: step.instructionOverride ?? '',
             passPreviousOutput: step.passPreviousOutput,
             systemTools: step.systemTools ?? [],
+            modelOverride: step.modelOverride ?? null,
+            reasoningEffortOverride: step.reasoningEffortOverride ?? null,
           } as AgentStepNodeData,
         });
       }
@@ -1533,6 +1631,7 @@ const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({ workspaceId, pendingW
           initialEdges={initEdges}
           agents={agents}
           availableSystemTools={availableSystemTools}
+          workspaceModels={workspaceModels}
           onSaved={wf => {
             setWorkflows(prev => editingId ? prev.map(w => w.id === editingId ? wf : w) : [...prev, wf]);
             setView('list');

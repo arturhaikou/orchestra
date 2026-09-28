@@ -27,6 +27,14 @@ public class WorkflowStepConfiguration : IEntityTypeConfiguration<WorkflowStep>
         builder.Property(s => s.AgentId)
             .IsRequired(false);
 
+        builder.Property(s => s.ModelOverride)
+            .IsRequired(false)
+            .HasMaxLength(500);
+
+        builder.Property(s => s.ReasoningEffortOverride)
+            .IsRequired(false)
+            .HasMaxLength(20);
+
         builder.HasOne<Agent>()
             .WithMany()
             .HasForeignKey(s => s.AgentId)

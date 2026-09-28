@@ -207,6 +207,10 @@
             <div class="card-title">Condition Node</div>
             <p class="card-desc">Branches the workflow based on a rule (e.g., if agent output contains "pass", route to Done; otherwise route to review queue).</p>
           </div>
+
+          <h2 id="model-overrides" style="margin-top:2.5rem">Per-node model overrides</h2>
+          <p>Agent and Condition nodes can optionally use a different LLM model without changing the model configured on the agent or workspace. Select a node in the builder and choose a model from the provider available to that node.</p>
+          <p>If no override is selected, an Agent node uses the selected agent's model and a Condition node uses the workspace provider default. If a saved override becomes unavailable, execution falls back to that inherited model.</p>
           <div class="card">
             <span class="card-icon">🏁</span>
             <div class="card-title">End Node</div>

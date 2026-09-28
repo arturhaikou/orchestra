@@ -1357,6 +1357,10 @@ namespace Orchestra.Infrastructure.Migrations
                     b.Property<int?>("MaxRetries")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ModelOverride")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<int>("Order")
                         .HasColumnType("integer");
 
@@ -1364,6 +1368,10 @@ namespace Orchestra.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
+
+                    b.Property<string>("ReasoningEffortOverride")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int>("StepType")
                         .ValueGeneratedOnAdd()

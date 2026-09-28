@@ -157,8 +157,8 @@ public class AgentOrchestrationService : IAgentOrchestrationService
                 agentEntity.Id,
                 contextInput,
                 agentEntity.Model,
-                agentEntity.ProjectPrinciples,
-                jobContext,
+                projectPrinciples: agentEntity.ProjectPrinciples,
+                jobContext: jobContext,
                 cancellationToken: cancellationToken);
 
             _logger.LogInformation(

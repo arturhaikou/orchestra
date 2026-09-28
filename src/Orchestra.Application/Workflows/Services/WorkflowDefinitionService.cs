@@ -152,7 +152,9 @@ public class WorkflowDefinitionService : IWorkflowDefinitionService
                 trueNextStepId,
                 falseNextStepId,
                 r.MaxRetries,
-                r.ForceFreshContextOnRetry);
+                r.ForceFreshContextOnRetry,
+                r.ModelOverride,
+                r.ReasoningEffortOverride);
         }).ToList();
     }
 
@@ -187,6 +189,8 @@ public class WorkflowDefinitionService : IWorkflowDefinitionService
             s.Order,
             s.AgentId,
             s.AgentId.HasValue && agents.TryGetValue(s.AgentId.Value, out var a) ? a.Name : "Condition",
+            s.ModelOverride,
+            s.ReasoningEffortOverride,
             s.InstructionOverride,
             s.PassPreviousOutput,
             systemToolsMap.GetValueOrDefault(s.Id, []),

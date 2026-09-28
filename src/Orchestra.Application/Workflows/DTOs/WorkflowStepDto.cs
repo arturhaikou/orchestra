@@ -6,6 +6,8 @@ public record WorkflowStepDto(
     int Order,
     Guid? AgentId,
     string AgentName,
+    string? ModelOverride,
+    string? ReasoningEffortOverride,
     string? InstructionOverride,
     bool PassPreviousOutput,
     List<string> SystemTools,

@@ -405,8 +405,9 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
             var (text, createdJobId) = await _agentRuntimeService.ExecuteAgentAsync(
                 agent.Id,
                 contextInput,
-                agent.Model,
+                step.ModelOverride ?? agent.Model,
                 agent.ProjectPrinciples,
+                step.ReasoningEffortOverride ?? agent.ReasoningEffort,
                 jobContext,
                 onJobCreated: async id =>
                 {
@@ -518,6 +519,7 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
                 workflowExecution.WorkspaceId,
                 step.Condition ?? string.Empty,
                 previousOutput,
+                step.ModelOverride,
                 cancellationToken);
         }
         catch (Exception ex)
@@ -1122,14 +1124,27 @@ public class WorkflowExecutionEngine : IWorkflowExecutionEngine
         Guid workspaceId,
         string condition,
         string? context,
+        string? modelOverride,
         CancellationToken cancellationToken)
     {
         var aiConfig = await _aiProviderRepository.GetByWorkspaceIdAsync(workspaceId, cancellationToken);
-        var modelId = aiConfig?.DefaultModelId
+        var modelId = modelOverride ?? aiConfig?.DefaultModelId
             ?? throw new InvalidOperationException(
                 $"No default AI model configured for workspace {workspaceId}. Configure a default model in provider settings.");
 
-        var chatClient = await _chatClientResolver.ResolveAsync(workspaceId, modelId, cancellationToken);
+        IChatClient chatClient;
+        try
+        {
+            chatClient = await _chatClientResolver.ResolveAsync(workspaceId, modelId, cancellationToken);
+        }
+        catch when (modelOverride is not null && !string.Equals(modelOverride, aiConfig?.DefaultModelId, StringComparison.OrdinalIgnoreCase))
+        {
+            chatClient = await _chatClientResolver.ResolveAsync(
+                workspaceId,
+                aiConfig?.DefaultModelId ?? throw new InvalidOperationException(
+                    $"No default AI model configured for workspace {workspaceId}."),
+                cancellationToken);
+        }
 
         var prompt = string.IsNullOrWhiteSpace(context)
             ? $"Condition: {condition}\n\nAnswer YES or NO on the first line, then briefly explain your reasoning in 1-2 sentences."
