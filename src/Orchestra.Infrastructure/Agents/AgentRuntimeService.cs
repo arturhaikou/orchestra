@@ -362,26 +362,6 @@ public class AgentRuntimeService : IAgentRuntimeService
             IAiCliClient client;
             try
             {
-                client = await _cliClientFactory.CreateReadOnlyClientAsync(
-                    agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken);
-            }
-            catch when (model is not null && !string.Equals(model, agent.Model, StringComparison.OrdinalIgnoreCase))
-            {
-                client = await _cliClientFactory.CreateReadOnlyClientAsync(
-                    agent.AiCliIntegrationId!.Value, agent.Model, agent.ReasoningEffort, cancellationToken);
-            }
-            await using (client)
-            {
-                var aiAgent = client.AsReadOnlyAgent(agent.CustomInstructions, agent.Name, skillDirsArg, skillNamesArg);
-                var response = await aiAgent.RunAsync(contextPrompt, cancellationToken: cancellationToken);
-                return response.Text ?? "Agent completed execution (no response text)";
-            }
-        }
-        else
-        {
-            IAiCliClient client;
-            try
-            {
                 client = await _cliClientFactory.CreateClientAsync(
                     agent.AiCliIntegrationId!.Value, model, reasoningEffort, cancellationToken);
             }

@@ -51,6 +51,7 @@ public class AgentOrchestrationServiceModelRoutingTests
                 Arg.Any<AgentContextInput>(),
                 Arg.Any<string?>(),
                 Arg.Any<string?>(),
+                Arg.Any<string?>(),
                 Arg.Any<JobContext?>(),
                 Arg.Any<Func<Guid, Task>?>(),
                 Arg.Any<CancellationToken>())
@@ -139,6 +140,7 @@ public class AgentOrchestrationServiceModelRoutingTests
             Arg.Any<AgentContextInput>(),
             agentModel,
             Arg.Any<string?>(),
+            Arg.Any<string?>(),
             Arg.Any<JobContext?>(),
             Arg.Any<Func<Guid, Task>?>(),
             Arg.Any<CancellationToken>());
@@ -182,6 +184,7 @@ public class AgentOrchestrationServiceModelRoutingTests
             agent.Id,
             Arg.Any<AgentContextInput>(),
             null,
+            Arg.Any<string?>(),
             Arg.Any<string?>(),
             Arg.Any<JobContext?>(),
             Arg.Any<Func<Guid, Task>?>(),

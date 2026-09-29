@@ -43,6 +43,7 @@ public class AgentOrchestrationServiceNotificationTests
                 Arg.Any<AgentContextInput>(),
                 Arg.Any<string?>(),
                 Arg.Any<string?>(),
+                Arg.Any<string?>(),
                 Arg.Any<JobContext?>(),
                 Arg.Any<Func<Guid, Task>?>(),
                 Arg.Any<CancellationToken>())
@@ -149,6 +150,7 @@ public class AgentOrchestrationServiceNotificationTests
             .ExecuteAgentAsync(
                 Arg.Any<Guid>(),
                 Arg.Any<AgentContextInput>(),
+                Arg.Any<string?>(),
                 Arg.Any<string?>(),
                 Arg.Any<string?>(),
                 Arg.Any<JobContext?>(),
