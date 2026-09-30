@@ -12,7 +12,7 @@ const JobsPage: React.FC = () => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const [statusFilter, setStatusFilter] = useState<JobStatus | undefined>();
   const [liveStepsMap, setLiveStepsMap] = useState<Map<string, JobStep[]>>(new Map());
-  const { items, isLoading, error, refetch } = useJobs(workspaceId!, statusFilter);
+  const { items, isLoading, error, page, totalPages, refetch, setPage } = useJobs(workspaceId!, statusFilter);
 
   useEffect(() => {
     const offCreated = onJobCreated(() => refetch());
@@ -112,6 +112,30 @@ const JobsPage: React.FC = () => {
           </div>
         );
       })()}
+
+      {!isLoading && !error && totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 mt-6" aria-label="Jobs pagination">
+          <button
+            type="button"
+            onClick={() => setPage(page - 1)}
+            disabled={page === 1}
+            className="px-3 py-1.5 text-sm rounded border border-border text-textMuted hover:text-text disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Previous
+          </button>
+          <span className="text-sm text-textMuted" aria-live="polite">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage(page + 1)}
+            disabled={page === totalPages}
+            className="px-3 py-1.5 text-sm rounded border border-border text-textMuted hover:text-text disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 };

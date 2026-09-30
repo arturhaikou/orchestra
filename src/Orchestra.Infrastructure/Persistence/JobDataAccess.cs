@@ -54,20 +54,30 @@ public class JobDataAccess : IJobDataAccess
     {
         var query = _context.Jobs
             .AsNoTracking()
-            .Where(j => j.WorkspaceId == workspaceId);
+            .Where(j => j.WorkspaceId == workspaceId && j.ParentJobId == null);
 
         if (statusFilter.HasValue)
             query = query.Where(j => j.Status == statusFilter.Value);
 
         var total = await query.CountAsync(cancellationToken);
 
-        var items = await query
+        var parentItems = await query
             .OrderByDescending(j => j.CreatedAt)
             .Skip(offset)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
-        return (items, total);
+        if (parentItems.Count == 0)
+            return (parentItems, total);
+
+        var parentIds = parentItems.Select(j => j.Id).ToList();
+        var childItems = await _context.Jobs
+            .AsNoTracking()
+            .Where(j => j.ParentJobId.HasValue && parentIds.Contains(j.ParentJobId.Value))
+            .OrderBy(j => j.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return (parentItems.Concat(childItems).ToList(), total);
     }
 
     public async Task AddStepAsync(JobStep step, CancellationToken cancellationToken = default)
