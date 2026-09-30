@@ -1526,7 +1526,7 @@ namespace Orchestra.Infrastructure.Migrations
                     b.HasOne("Orchestra.Domain.Entities.Workspace", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Orchestra.Domain.Entities.Agent", b =>
@@ -1673,7 +1673,7 @@ namespace Orchestra.Infrastructure.Migrations
                     b.HasOne("Orchestra.Domain.Entities.Workspace", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

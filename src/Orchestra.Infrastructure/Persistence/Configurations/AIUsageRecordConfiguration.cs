@@ -32,7 +32,7 @@ public class AIUsageRecordConfiguration : IEntityTypeConfiguration<AIUsageRecord
             .WithMany()
             .HasForeignKey(r => r.WorkspaceId)
             .IsRequired(false)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(r => r.CreatedAt);
         builder.HasIndex(r => r.JobId);

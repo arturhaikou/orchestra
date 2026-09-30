@@ -33,11 +33,10 @@ public class JobConfiguration : IEntityTypeConfiguration<Job>
         builder.Property(j => j.TriggerType)
             .HasConversion<int>();
 
-        // Foreign Key to Workspace with Restrict Delete (not Cascade)
         builder.HasOne<Workspace>()
             .WithMany()
             .HasForeignKey(j => j.WorkspaceId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
 
         // Index: (WorkspaceId, CreatedAt DESC)
         builder.HasIndex(j => new { j.WorkspaceId, j.CreatedAt })
